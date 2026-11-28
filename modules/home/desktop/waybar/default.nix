@@ -120,8 +120,9 @@ in
       # Weather info
       wttrbar
 
-      # Claude usage widget deps
+      # Agent usage summary and popup
       curl
+      eww
       jq
 
       # Font
@@ -142,6 +143,11 @@ in
     home.file.".config/waybar/scripts/check_flake_updates.sh".source = ./check_flake_updates.sh;
     home.file.".config/waybar/scripts/flake_upgrade.sh".source = ./flake_upgrade.sh;
     home.file.".config/waybar/scripts/claude_usage.sh".source = ./claude_usage.sh;
+    home.file.".config/waybar/scripts/eww_monitor.sh".source = ./eww_monitor.sh;
+    xdg.configFile."waybar/agent-usage" = {
+      source = ./agent-usage;
+      recursive = true;
+    };
     home.file.".config/waybar/scripts/tailscale.sh".source = ./tailscale.sh;
     home.file.".config/waybar/scripts/wheatley.sh".source = ./wheatley.sh;
     home.file.".config/waybar/scripts/bitwarden.sh".source = ./bitwarden.sh;

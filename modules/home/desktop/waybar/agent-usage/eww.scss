@@ -1,0 +1,62 @@
+$bg: #1e1d2f;
+$accent: #bd93f9;
+$text: #cdd6f4;
+$muted: #a6adc8;
+
+window {
+  background: transparent;
+  font-family: "Ubuntu Nerd Font";
+  font-size: 13px;
+}
+
+.usage-panel {
+  background: $bg;
+  color: $text;
+  border: 1px solid #5e497c;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.title {
+  color: $accent;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.provider {
+  background: #28263b;
+  border-radius: 7px;
+  padding: 10px;
+}
+
+.provider-name {
+  font-weight: bold;
+}
+
+.detail {
+  color: $muted;
+  font-size: 12px;
+}
+
+button {
+  background: #36324d;
+  color: $text;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 8px;
+
+  &:hover { background: #5e497c; }
+  &:disabled { color: $muted; }
+}
+
+progressbar {
+  trough, progress {
+    border-radius: 4px;
+    min-height: 6px;
+  }
+
+  trough { background: #403c56; }
+  progress { background: $accent; }
+  &.warning progress { background: #e5c07b; }
+  &.critical progress { background: #f38ba8; }
+}

@@ -1,0 +1,41 @@
+(defvar usage_data "{}")
+(defvar refreshing false)
+(defvar refresh_error "")
+
+(defwindow agent-usage [output ?offset]
+  :monitor output
+  :geometry (geometry :anchor "top right" :x {offset ?: "12px"} :y "8px" :width "360px")
+  :stacking "overlay"
+  :exclusive false
+  :focusable "ondemand"
+  (box :class "usage-panel" :orientation "v" :space-evenly false :spacing 12
+    (box :space-evenly false :spacing 8
+      (label :class "title" :hexpand true :xalign 0 :text "Agent usage")
+      (button :active {!refreshing} :timeout "75s"
+              :onclick "'${EWW_CONFIG_DIR}/panel.sh' refresh"
+              {refreshing ? "Refreshing…" : "Refresh"})
+      (button :onclick "'${EWW_CONFIG_DIR}/panel.sh' close" "Close"))
+    (provider :name "Claude" :usage {usage_data.claude})
+    (provider :name "Codex" :usage {usage_data.codex})
+    (label :class "detail" :xalign 0
+           :visible {refresh_error != "" || EWW_TIME < (usage_data.next_at ?: 0)}
+           :text {refresh_error != "" ? refresh_error : (usage_data.next_label ?: "")})))
+
+(defwidget provider [name usage]
+  (box :class "provider" :orientation "v" :space-evenly false :spacing 8
+    (label :class "provider-name" :xalign 0 :text name)
+    (usage-limit :name "Session" :limit {usage.session})
+    (usage-limit :name "Weekly" :limit {usage.weekly})
+    (label :class "detail" :xalign 0
+           :text {(usage.updated ?: "") != ""
+                   ? "Updated ${usage.updated}${usage.error != "" ? " · Stale: ${usage.error}" : ""}"
+                   : ((usage.error ?: "") != "" ? usage.error : "No usage data yet")})))
+
+(defwidget usage-limit [name limit]
+  (box :orientation "v" :space-evenly false :spacing 4
+    (box :space-evenly false :spacing 6
+      (label :xalign 0 :hexpand true :text name)
+      (label :class "detail" :text {(limit.reset ?: "") != "" ? "Resets ${limit.reset}" : ""})
+      (label :text {limit.percent >= 0 ? "${limit.percent}%" : "Unavailable"}))
+    (progress :visible {limit.percent >= 0} :value {limit.percent >= 0 ? limit.percent : 0}
+              :class {limit.percent >= 90 ? "critical" : limit.percent >= 70 ? "warning" : "normal"})))

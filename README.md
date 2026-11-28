@@ -18,6 +18,7 @@ This repository contains my personal NixOS and Home Manager configuration, manag
 - **Web Terminal**: `ttyd` for browser-based terminal access on headless nodes
 - **Secrets**: [sops-nix](https://github.com/Mic92/sops-nix)
 - **Editor**: Neovim
+- **Agent usage**: click the Waybar widget for Claude and Codex usage, reset times, and refresh
 - **Helper Tools**: `nh`, `just`
 - **Codex Remote Control**: private service socket and [app pairing helper](docs/codex-remote-control.md)
 - **Homelab Dashboard**: Wheatley's dashboard wakes, powers off, restarts, switches and opens terminals on the other hosts ([svcctl](docs/svcctl.md))

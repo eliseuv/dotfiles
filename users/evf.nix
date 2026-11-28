@@ -6,7 +6,7 @@
     # manager and runtime dir at eval time (see nixos/services/ttyd.nix).
     uid = 1000;
     linger = true;
-    git.email = "eliseuv@pm.me";
+    git.email = "hello@eliseuv.dev";
   };
 
 }

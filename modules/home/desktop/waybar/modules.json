@@ -105,7 +105,9 @@
         "interval": 60,
         "return-type": "json",
         "signal": 9,
-        "on-click": "xdg-open https://claude.ai/settings/usage",
+        "exec-on-event": false,
+        "on-click": "~/.config/waybar/agent-usage/panel.sh toggle",
+        "on-click-right": "xdg-open https://claude.ai/settings/usage",
     },
     "custom/tailscale": {
         "exec": "~/.config/waybar/scripts/tailscale.sh",
