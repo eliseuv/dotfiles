@@ -1,0 +1,34 @@
+(defvar update_data "{}")
+(defvar checking false)
+(defvar launch_error "")
+
+(defwindow flake-updates [output ?offset]
+  :monitor output
+  :geometry (geometry :anchor "top right" :x {offset ?: "12px"} :y "8px" :width "360px")
+  :stacking "overlay"
+  :exclusive false
+  :focusable "ondemand"
+  (box :class "updates-panel" :orientation "v" :space-evenly false :spacing 12
+    (box :space-evenly false :spacing 8
+      (label :class "title" :hexpand true :xalign 0 :text "Flake updates")
+      (button :active {!checking}
+              :onclick "'${EWW_CONFIG_DIR}/panel.sh' request-check"
+              {checking ? "Checking…" : "Check now"})
+      (button :onclick "'${EWW_CONFIG_DIR}/panel.sh' close" "Close"))
+    (box :class "updates-list" :orientation "v" :space-evenly false :spacing 6
+      (label :xalign 0
+             :text {update_data.count > 0 ? "${update_data.count} pending"
+                    : (update_data.checked_at > 0 && !update_data.invalidated && update_data.error == "")
+                      ? "Up to date" : "No current result"})
+      (for row in {update_data.rows ?: "[]"}
+        (label :xalign 0 :class {row.highlight ? "important" : ""} :text {row.name})))
+    (label :class "detail" :xalign 0
+           :text {update_data.checked_label != "" ? "Last checked ${update_data.checked_label}" : "Never checked"})
+    (label :class "important" :xalign 0
+           :visible {launch_error != "" || update_data.error != "" || update_data.invalidated}
+           :text {launch_error != "" ? launch_error
+                  : update_data.error != "" ? update_data.error
+                  : "The lock file changed. Check again for current results."})
+    (button :halign "end" :timeout "24h"
+            :onclick "'${EWW_CONFIG_DIR}/panel.sh' upgrade"
+            "Upgrade")))

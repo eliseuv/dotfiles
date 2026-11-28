@@ -148,6 +148,10 @@ in
       source = ./agent-usage;
       recursive = true;
     };
+    xdg.configFile."waybar/flake-updates" = {
+      source = ./flake-updates;
+      recursive = true;
+    };
     home.file.".config/waybar/scripts/tailscale.sh".source = ./tailscale.sh;
     home.file.".config/waybar/scripts/wheatley.sh".source = ./wheatley.sh;
     home.file.".config/waybar/scripts/bitwarden.sh".source = ./bitwarden.sh;
