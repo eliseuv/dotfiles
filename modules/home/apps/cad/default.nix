@@ -10,6 +10,9 @@
 
     home.packages = with pkgs; [
 
+      # 3D modelling (custom furniture for Sweet Home 3D)
+      blender
+
       # Interior design
       (sweethome3d.overrideAttrs (old: {
         nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ makeWrapper ];
