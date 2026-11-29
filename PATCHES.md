@@ -17,6 +17,17 @@ Launches Brave with WaylandWpColorManagerV1 disabled. In fullscreen, native-Wayl
 - **Status** (2026-11-27): Not re-tested visually. Running on GLaDOS with the flag: Hyprland 0.57.2, Brave 1.100.58, all outputs in sRGB. No matching Hyprland issue found. 0.57.2's color management fix (Hyprland #16897) concerns sdrsaturation only, per its description.
 - **Active on**: evf@GLaDOS, evf@chell, evf@tardis
 
+## broot-nushell-help-flag
+
+Disables broot's Nushell integration, so Nushell has no `br`. The launcher of broot older than 1.62.0 declares a `--help` flag, which Nushell 0.117 rejects as reserved; the parse error stops config.nu from loading.
+
+- **Module**: [`modules/home/patches/broot-nushell-help-flag.nix`](modules/home/patches/broot-nushell-help-flag.nix)
+- **Upstream**: https://github.com/Canop/broot/issues/1230
+- **Remove when**: pkgs.broot in the locked nixpkgs is 1.62.0 or later. After removing, a new Nushell session loads without errors and has `br`.
+- **Added**: 2026-11-29
+- **Status** (2026-11-29): Seen on GLaDOS with Nushell 0.117.0 and broot 1.61.0. nixpkgs master also has broot 1.61.0.
+- **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
+
 ## hyprpaper-wait-for-hyprland
 
 Delays hyprpaper.service until Hyprland answers IPC. Started as soon as WAYLAND_DISPLAY is set, hyprpaper found its outputs but never rendered the wallpaper on them until the service was restarted (seen on GLaDOS).
