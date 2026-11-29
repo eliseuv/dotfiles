@@ -1069,6 +1069,27 @@ in
             workspace = 10;
           }
           {
+            name = "sweethome3d-main";
+            match = {
+              class = "^com-eteks-sweethome3d-SweetHome3DBootstrap$";
+              float = false;
+            };
+            workspace = 10;
+          }
+          {
+            # Must follow sweethome3d-floating so its workspace wins
+            name = "sweethome3d-3d-view";
+            match = {
+              class = "^com-eteks-sweethome3d-SweetHome3DBootstrap$";
+              float = true;
+              # The detached 3D view reuses the main window's title; dialogs have
+              # their own, so this plus float tells it apart from both
+              title = " - Sweet Home 3D$";
+            };
+            tile = true;
+            workspace = 9;
+          }
+          {
             name = "sweethome3d-tooltips";
             match = {
               class = "^com-eteks-sweethome3d-SweetHome3DBootstrap$";
