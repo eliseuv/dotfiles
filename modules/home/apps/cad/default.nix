@@ -6,7 +6,7 @@
 }:
 {
 
-  config = lib.mkIf config.my.home.apps.enable {
+  config = lib.mkIf (config.my.home.apps.enable && config.my.host.type == "workstation") {
 
     home.packages = with pkgs; [
 
