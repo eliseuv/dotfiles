@@ -8,10 +8,10 @@ let
   # the bundled browser, Node runtime and Codex subprocesses.
   app = pkgs.stdenvNoCC.mkDerivation {
     pname = "chatgpt-linux-unwrapped";
-    version = "26.1027.30824";
+    version = "26.1123.92249";
     src = pkgs.fetchurl {
       url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb";
-      sha256 = "sha256-S0Q7xVc1ChsZO8LxuuIHyeo8n7XZT3yUpdPbqotVI1I=";
+      sha256 = "sha256-n+1/BO4GwbuWSXotT7c3seycEXsVXm58g2XSE5a0ZxE=";
     };
     nativeBuildInputs = [ pkgs.dpkg ];
     # Just an unpack of an unfree .deb, which no binary cache has. Also
