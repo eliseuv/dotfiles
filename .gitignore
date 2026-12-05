@@ -6,9 +6,10 @@
 
 # Logs
 *.log
-# Agent settings are per-machine; project skills are shared
+# Agent settings are per-machine; project skills are shared (.claude/skills
+# links to .agents/skills)
 .claude/*
-!.claude/skills/
+!.claude/skills
 
 # Python bytecode
 __pycache__/
