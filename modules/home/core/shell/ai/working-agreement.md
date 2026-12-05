@@ -129,9 +129,12 @@ start step, which requires goals, non-goals, a POC with a checkpoint (or a
 unit) and a clean `aven-lint --epic <ref>`, and scaffolds the repo. From then
 on work is extracted **just in time**: an item becomes a task once everything
 in its `Depends on:` is done — a POC together with its checkpoints, a unit on
-its own — and leaves `## Plan` as it does. Whenever an extracted item closes,
-the session that closed it extracts the next ready items. The backlog never
-holds work blocked behind other work; the plan does.
+its own — and leaves `## Plan` as it does. Extraction is always
+`aven-extract --epic <ref>`, never by hand: run it whenever an extracted item
+closes, in the session that closed it. A POC or checkpoint it leaves in
+`backlog` lacks Acceptance or Verification; write those with the user before
+it goes `todo`. The backlog never holds work blocked behind other work; the
+plan does.
 
 Project status is derived, not stored: paused means its open tasks are deferred
 with `--available-at`; frozen means it has no open tasks.

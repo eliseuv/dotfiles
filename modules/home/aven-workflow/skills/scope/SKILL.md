@@ -174,21 +174,14 @@ not exist yet, and its first ready work is extracted.
 
 ### Extract the ready items
 
-An item is ready when everything in its `Depends on:` is done. Extract every
-ready item — a POC together with its checkpoints — and nothing else:
+An item is ready when everything in its `Depends on:` is done. Set the epic
+`active`, then run `aven-extract --epic <ref>` (`-n` previews). It extracts
+every ready item — a POC together with its checkpoints — with metadata,
+sections and dependencies, removes it from `## Plan`, points remaining
+`Depends on:` lines at the new refs and lints the epic. Never extract by hand.
 
-```sh
-aven add "<title>" --project <key> --status todo --metadata kind=unit \
-  --metadata unit=U<n> [--metadata topic=<letter>] --description-file <file>
-aven epic add <ref> <project-epic>
-aven dep add <ref> <prerequisite-ref>      # one per Depends on: entry
-```
-
-The description file holds the item's `####` sections as `##` sections. Then
-remove the item from `## Plan` (`aven text set`) and rewrite every remaining
-`Depends on:` that named it to its new task ref. A POC and its checkpoints get
-`Acceptance` and `Verification` before they go `todo`; the lint requires them
-on tasks. Set the epic `active`, run `aven-lint --epic <ref>`, and leave a
+A POC or checkpoint without `Acceptance` and `Verification` comes out as a
+`backlog` draft: write those with the user, then move it to `todo`. Leave a
 `Handoff:` naming the extracted work.
 
 The same extraction runs whenever an extracted item closes and the next plan

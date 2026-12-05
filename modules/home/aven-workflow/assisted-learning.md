@@ -40,10 +40,9 @@ The curriculum in aven is the explicit exception, below. Everything else is mine
 - **Unit status**: `active` when we start it; `done` only when its
   `## Milestone` is met **and** I answered its `## Checkpoint` without notes.
   Never because the code runs.
-- **Extracting the next unit**: when a unit goes `done`, move each unit whose
-  `Depends on:` is now all done out of the epic's `## Plan` into a task, as the
-  `scope` skill's start step describes. That is carrying out the plan, not
-  changing it.
+- **Extracting the next unit**: when a unit goes `done`, run
+  `aven-extract --epic <ref>` to turn every unit now ready into a task. That
+  is carrying out the plan, not changing it.
 
 Do not add, cut, split or reorder units, and do not move or cancel my inbox
 entries — those are `/triage` and `/audit` passes, done with me present. If
