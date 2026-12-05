@@ -47,7 +47,7 @@ checkpoint. Let the critique change what you ask next.
 
 ## 2. Interrogate by uncertainty
 
-Use `AskUserQuestion`, at most three meaningful questions per round, each with a
+Ask (see "Asking the user" in the conventions), at most three meaningful questions per round, each with a
 recommendation and real trade-offs. **Write every settled answer into aven
 immediately** — no batching behind "shall I apply?"; the answer is the go-ahead.
 Keep going until the user is satisfied, checking back in ("does this cover it?").

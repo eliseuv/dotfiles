@@ -67,9 +67,9 @@ Future draft POCs stay lightweight; do not demand speculative architecture.
 
 ## 3. Discuss and record
 
-Present answers to the inbox lines before your own findings. Ask with
-`AskUserQuestion` where the user's judgment changes scope, a recommendation
-first. **Write each accepted finding immediately**:
+Present answers to the inbox lines before your own findings. Ask (see
+"Asking the user" in the conventions) where the user's judgment changes
+scope, a recommendation first. **Write each accepted finding immediately**:
 
 | Finding | Where it goes |
 |---|---|

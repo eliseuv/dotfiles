@@ -85,3 +85,7 @@ with `--available-at`; frozen means it has no open tasks.
   structure, starts epics, scaffolds repos), `audit` (reviews a project against its repo),
   `human-handoff` (files the steps only the user can do).
 - Keep task refs out of commits, PRs and anything external.
+- **Asking the user**: where a skill says to ask, use the agent's structured
+  question tool if it has one (Claude Code's `AskUserQuestion`); otherwise ask
+  in chat as a numbered list of options, the recommendation first with its
+  trade-offs, and wait for the answer.

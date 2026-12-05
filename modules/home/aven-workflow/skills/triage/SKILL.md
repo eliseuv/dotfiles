@@ -25,14 +25,14 @@ inbox grouped by project (unassigned last), and flag before asking anything:
   `-A`, including done ones)
 - **superseded** — the thing it asks for already exists
 
-Propose merges, rewrites and drops for those as one batch with
-`AskUserQuestion`.
+Propose merges, rewrites and drops for those as one batch of questions (see
+"Asking the user" in the conventions).
 
 ## 2. Place each entry
 
 Read it with `aven context <ref>`, then decide its destination with the user.
-Ask with `AskUserQuestion`, a recommendation first, real trade-offs on each
-option. **Apply each answer immediately** — the answer is the go-ahead.
+Ask (see "Asking the user" in the conventions), a recommendation first,
+real trade-offs on each option. **Apply each answer immediately** — the answer is the go-ahead.
 
 | Destination | What to do |
 |---|---|
