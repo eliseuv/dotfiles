@@ -31,14 +31,16 @@ unit you discuss.
 Read the README and recent `git log` — that, not `updated_at`, is the activity
 signal. An empty inbox means a general review.
 
-Limit the structure review to the selected epic and its children, and use its
-repo for code and history checks.
+Limit the structure review to the selected epic, its `## Plan` and its
+children, and use its repo for code and history checks.
 
 A repo with no structure in aven yet (only a project, or plain tasks) gets one
 built from what is here: goals from what the README says the project is,
 distinct demonstrable outcomes as POCs, phases that aren't outcomes as
-checkpoints. Missing acceptance or verification stays draft (`backlog`), never
-fabricated. Do this with the user, through `scope`'s interrogation rules.
+checkpoints — as `## Plan` items, with only the work already under way
+extracted into tasks. Missing acceptance or verification stays out of the plan
+item, never fabricated. Do this with the user, through `scope`'s interrogation
+rules.
 
 ## 2. Audit
 
@@ -57,6 +59,9 @@ assumptions. Then:
 - **Learning tracks**: is progress recorded per unit; are units marked done
   only when their `## Checkpoint` question was answered without notes; has the
   curriculum's order survived contact with reality.
+- **Plan**: has ready work been extracted when its prerequisites closed; does
+  any open task still wait on something unfinished (it belongs back in the
+  plan).
 
 Future draft POCs stay lightweight; do not demand speculative architecture.
 
@@ -68,12 +73,12 @@ first. **Write each accepted finding immediately**:
 
 | Finding | Where it goes |
 |---|---|
-| New work | checkpoint tagged with the right `poc=`, or a new draft POC for a separate outcome |
+| New work | a `## Plan` item: a checkpoint with the right `POC:` line, or a new POC for a separate outcome; extracted at once only if ready and its POC is under way |
 | Scope boundary | the POC's `## Scope` or the project epic's `## Non-goals` |
 | Decision, ruled-out approach, assumption, risk | note on the project epic |
 | Unresolved decision | `kind=question` task blocking what it gates |
 | Implementation found complete | run its acceptance; record `Evidence:` then `done` — or leave it `active` with a note saying what is missing |
-| Superseded checkpoint | cancel with a note naming the replacement; move its dependents |
+| Superseded checkpoint | as a task, cancel with a note naming the replacement and move its dependents; as a plan item, edit the plan |
 
 Each inbox entry leaves `inbox` once represented — moved into the structure, or
 canceled with a note saying where it went.
