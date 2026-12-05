@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Upstream only publishes an unversioned "latest" .deb, so the pinned version
-# and hash go stale whenever OpenAI ships. This re-pins both in default.nix.
+# Re-pins default.nix to the release behind the unversioned "latest" .deb.
+# default.nix fetches the same file from the versioned apt pool, so the hash of
+# the latest download is the hash of that pool file.
 set -euo pipefail
 
 url="https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb"

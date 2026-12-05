@@ -3,15 +3,17 @@ let
   configureWorkspace = pkgs.writeShellScript "chatgpt-default-workspace" ''
     ${pkgs.python3.withPackages (p: [ p.tomlkit ])}/bin/python ${./configure-workspace.py} ${lib.escapeShellArg (if defaultWorkspace == null then "" else defaultWorkspace)}
   '';
-  # Nixpkgs' chatgpt package currently only provides the macOS app.
+  # Nixpkgs' chatgpt package also covers Linux now, but lags releases.
   # Keep OpenAI's Linux binaries intact in an FHS environment, including
   # the bundled browser, Node runtime and Codex subprocesses.
-  app = pkgs.stdenvNoCC.mkDerivation {
+  app = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "chatgpt-linux-unwrapped";
-    version = "26.1123.92249";
+    version = "26.1201.41126";
+    # The apt pool keeps every release; the documented .../deb/latest/ URL is
+    # overwritten on each one, which broke the pinned hash. update.sh bumps.
     src = pkgs.fetchurl {
-      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/latest/chatgpt_amd64.deb";
-      sha256 = "sha256-n+1/BO4GwbuWSXotT7c3seycEXsVXm58g2XSE5a0ZxE=";
+      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_${finalAttrs.version}_amd64.deb";
+      sha256 = "sha256-02rnMWlplgWDMsKwOWHBnnUuXDMBXUJbgGjCX4dpWqY=";
     };
     nativeBuildInputs = [ pkgs.dpkg ];
     # Just an unpack of an unfree .deb, which no binary cache has. Also
@@ -27,7 +29,7 @@ let
       mkdir -p "$out"
       cp -a usr/lib usr/share "$out/"
     '';
-  };
+  });
 in
 pkgs.buildFHSEnv {
   name = "chatgpt";
