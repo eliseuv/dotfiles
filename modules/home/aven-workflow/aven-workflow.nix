@@ -28,7 +28,18 @@ in
     programs = {
       claude-code.skills = workflowSkills;
       codex.skills = workflowSkills;
-      codex.context = ./conventions.md;
+      # Repos carry their agent rules in CLAUDE.md, often as `@path` imports
+      # (the assisted-learning rules of every learning repo); Codex reads
+      # neither, so it is told to, rather than given per-repo copies that drift.
+      codex.context = builtins.readFile ./conventions.md + ''
+
+        ## Repository instructions in CLAUDE.md
+
+        If the repository has a `CLAUDE.md`, read it at the start of the session
+        and follow it as if it were part of this file. A line of the form
+        `@<path>` imports that file (`~` is the home directory): read and follow
+        it too.
+      '';
       codex.settings.sandbox_workspace_write.writable_roots = [
         "${config.home.homeDirectory}/Projects"
         "${config.home.homeDirectory}/dotfiles"
