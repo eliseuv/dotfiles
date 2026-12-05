@@ -2,9 +2,8 @@
 # systemd unit (`homelab.services.<name>.dashboard.unit`); with `unitHost` the
 # unit is on that host, driven through the same SSH login as power-off below,
 # which the host limits to its `my.services.remoteUnits`. svcctl.py serves
-# the API behind the dashboard's nginx, on a Unix socket only nginx may
-# connect to, so it shares the dashboard's reach (LAN + tailnet) and nothing
-# else on this host gets past nginx's login. nginx puts every action (any non-GET),
+# the API on a Unix socket shared by nginx and the restricted SSH action
+# account. nginx puts every action (any non-GET),
 # the switch logs, terminals and proxied links behind basic auth, and only
 # over the tailnet, which encrypts it: the dashboard is plain HTTP, so from
 # the LAN the password would cross the wire in the clear. Reading the status
@@ -53,11 +52,22 @@
   ...
 }:
 let
-  # Created by systemd (svcctl.socket) so its group can be nginx's, which
-  # svcctl isn't in; outside svcctl's RuntimeDirectory, which goes when it
-  # stops.
+  # Outside svcctl's RuntimeDirectory so it survives service restarts.
   socketPath = "/run/svcctl.sock";
   upstream = "http://unix:${socketPath}:";
+  apiGroup = "svcctl-api";
+  sshUser = "svcctl-ssh";
+  inherit (config.my.homelab) dashboardSshAuthorizedKeys;
+  sshAction = pkgs.writeShellScript "svcctl-ssh-action" ''
+    command=''${SSH_ORIGINAL_COMMAND:-}
+    if [[ ! $command =~ ^(wake|poweroff|reboot|switch|tailscale-on|tailscale-off|start|stop)\ ([a-zA-Z0-9._~-]|%[[:xdigit:]]{2})+$ ]]; then
+      echo "Expected a dashboard action and a URL-encoded tile or service name" >&2
+      exit 1
+    fi
+    exec ${lib.getExe pkgs.curl} -q --silent --fail-with-body --max-time 30 --noproxy '*' \
+      --unix-socket ${socketPath} --path-as-is --request POST --header 'X-Svcctl: 1' \
+      "http://localhost/api/svc/''${command%% *}/''${command#* }"
+  '';
 
   tiles = lib.filterAttrs (_: service: service.dashboard != null) config.homelab.services;
   machineOf = import ./_machines.nix { inherit config lib hostSpecs; };
@@ -366,6 +376,16 @@ in
       extraGroups = lib.optional canSwitchHere "systemd-journal";
     };
     users.groups.svcctl = { };
+    users.groups.${apiGroup} = { };
+    systemd.services.nginx.serviceConfig.SupplementaryGroups = [ apiGroup ];
+    users.users.${sshUser} = lib.mkIf (dashboardSshAuthorizedKeys != [ ]) {
+      isSystemUser = true;
+      group = apiGroup;
+      useDefaultShell = true;
+      openssh.authorizedKeys.keys = map (
+        key: ''restrict,command="${sshAction}" ${key}''
+      ) dashboardSshAuthorizedKeys;
+    };
 
     # The target's host key must be in programs.ssh.knownHosts: svcctl runs
     # ssh with StrictHostKeyChecking and no known_hosts of its own.
@@ -419,7 +439,7 @@ in
       listenStreams = [ socketPath ];
       socketConfig = {
         SocketUser = "svcctl";
-        SocketGroup = config.services.nginx.group;
+        SocketGroup = apiGroup;
         SocketMode = "0660";
       };
     };

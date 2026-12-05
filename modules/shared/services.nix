@@ -117,6 +117,11 @@
 
     homelab = {
       enable = lib.mkEnableOption "the homelab service registry, its firewall policy and dashboard";
+      dashboardSshAuthorizedKeys = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Public SSH keys allowed to submit dashboard menu actions on this host.";
+      };
       workstation.enable = lib.mkEnableOption "the firewall of a desktop whose servers the homelab dashboard fronts: its dev ports open to the LAN and tailnet, its ttyd and Pluto to the dashboard host only, all from homelab.network.ports (homelab/workstation.nix)";
     };
 

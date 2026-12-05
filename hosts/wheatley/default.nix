@@ -1,5 +1,8 @@
 # Headless homelab server
 { ... }:
+let
+  gladosSshKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAUnmhWDmvCC5BrQtkq84+svdTs/SwYJSQWUntpj6gnf evf@GLaDOS(ssh)";
+in
 {
 
   my.host.type = "server";
@@ -18,7 +21,7 @@
     gitHub = {
       enable = true;
       authorizedKeys = [
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAUnmhWDmvCC5BrQtkq84+svdTs/SwYJSQWUntpj6gnf evf@GLaDOS(ssh)"
+        gladosSshKey
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBR/mgTmHW79dRmr0FCuIwE/oPejHJOtXvhWAQLuF//y evf@tardis(ssh)"
       ];
     };
@@ -35,6 +38,9 @@
     remoteAccess.enable = true;
   };
 
-  my.homelab.enable = true;
+  my.homelab = {
+    enable = true;
+    dashboardSshAuthorizedKeys = [ gladosSshKey ];
+  };
 
 }

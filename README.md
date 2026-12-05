@@ -320,8 +320,15 @@ The dashboard reads from anywhere on the LAN or tailnet, but everything behind
 its login (buttons, terminals, Pluto, switch output) answers only over the
 tailnet: from the LAN it refuses before asking for the password, which plain
 HTTP would carry in the clear. Open it by its tailnet name, `http://wheatley`,
-to use the controls; the Homelab rofi menu likewise only acts while Tailscale
-is on.
+to use the browser controls.
+
+The Homelab rofi menu authenticates actions with OpenSSH over the LAN or
+tailnet. Wheatley authorizes the GLaDOS public key for the menu. To enable
+another client, add its public key to `my.homelab.dashboardSshAuthorizedKeys` on
+Wheatley. OpenSSH uses your local identities and agent as usual. Load an
+encrypted key into your agent before using the menu, and make sure the
+Wheatley host key is trusted for the name the menu uses (`wheatley` on the
+tailnet or `wheatley.local` on the LAN).
 
 Open a host's configuration page from its tile on Wheatley's dashboard. The
 page shows running and booted systems, master's evaluated system, and report

@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 # Homelab hosts from Wheatley's dashboard API, with the dashboard tiles'
-# controls. Reads need no login; actions are behind the dashboard's basic
-# auth, whose login is read from Bitwarden (rbw) when one is used. Wake goes
-# through Wheatley too, so it reaches the LAN from anywhere on the tailnet.
+# controls. Reads need no login; actions use SSH public-key authentication.
+# Wake goes through Wheatley, so it reaches the LAN from the tailnet too.
 ddir="$HOME/.config/rofi/config"
-
-# Bitwarden login entry holding the dashboard's basic-auth username and
-# password (svcctl/htpasswd on wheatley).
-RBW_ENTRY="Wheatley Dashboard"
 
 # The hosts, their controls and ports come from svcctl's tile list
 # (dashboard/controls.nix); only the glyphs are the menu's own.
@@ -39,7 +34,8 @@ if [ "$(tailscale status --peers=false --json 2> /dev/null | jq -r '.BackendStat
 else
     domain=".local"
 fi
-base="http://wheatley$domain"
+dashboard_host="wheatley$domain"
+base="http://$dashboard_host"
 
 if ! status=$(curl -fs -m 3 -H 'X-Svcctl: 1' "$base/api/svc/status"); then
     show_msg "Wheatley unreachable"
@@ -57,44 +53,19 @@ self=$(hostname)
 mapfile -t HOSTS < <(jq -c --arg self "${self,,}" \
     '.tiles[] | select(.host != null and (.host | ascii_downcase) != $self)' <<< "$tile_list")
 
-# POSTs an svcctl action on a tile (or a ports entry's unit) with the login
-# from Bitwarden, then notifies `$3` or shows why it failed.
+# Wheatley's forced command forwards this action to svcctl's Unix socket.
 post() {
-    local action=$1 name=$2 done_msg=$3 creds user pass login code body
-    # The login goes only over the tailnet: on the LAN, plain HTTP, it would
-    # cross in the clear, and Wheatley refuses actions there anyway
-    # (dashboard/controls.nix). curl sends it with the first request, before
-    # any refusal, so don't make one.
-    if [ -n "$domain" ]; then
-        show_msg "Controls need Tailscale: turn it on to use them"
-        return 1
+    local action=$1 name=$2 done_msg=$3 target response error
+    target=$(jq -rn --arg name "$name" '$name | @uri') || return 1
+    if response=$(timeout 40s ssh -nTa -S none -o BatchMode=yes \
+        -o ClearAllForwardings=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=5 \
+        "svcctl-ssh@$dashboard_host" "$action $target" 2>&1); then
+        notify-send -a Homelab "$done_msg" "$name"
+        return
     fi
-    if ! creds=$(rbw get --raw "$RBW_ENTRY" 2>&1); then
-        [[ "$creds" != *"pinentry cancelled"* ]] && show_msg "Bitwarden: $creds"
-        return 1
-    fi
-    user=$(jq -r '.data.username // empty' <<< "$creds")
-    pass=$(jq -r '.data.password // empty' <<< "$creds")
-    if [ -z "$user" ] || [ -z "$pass" ]; then
-        show_msg "Bitwarden entry \"$RBW_ENTRY\" needs a username and password"
-        return 1
-    fi
-    body=$(mktemp)
-    # The login goes in on stdin as curl config, not in argv, where any
-    # process could read it; quoted there, so \ and " are escaped.
-    login="$user:$pass"
-    login=${login//\\/\\\\}
-    login=${login//\"/\\\"}
-    code=$(printf 'user = "%s"\n' "$login" |
-        curl -s -m 30 -K - -o "$body" -w '%{http_code}' -X POST -H 'X-Svcctl: 1' \
-            "$base/api/svc/$action/$(jq -rn --arg name "$name" '$name | @uri')")
-    case "$code" in
-    2??) notify-send -a Homelab "$done_msg" "$name" ;;
-    401) show_msg "Dashboard rejected the login in \"$RBW_ENTRY\"" ;;
-    000) show_msg "Wheatley unreachable" ;;
-    *) show_msg "Failed ($code): $(jq -r '.error // empty' "$body" 2> /dev/null)" ;;
-    esac
-    rm -f "$body"
+    error=$(jq -r '.error // empty' <<< "$response" 2> /dev/null)
+    show_msg "Wheatley action failed: ${error:-${response:-no reply or action unavailable}}"
+    return 1
 }
 
 # Open dev servers to open, and start/stop for entries with a unit, as in the

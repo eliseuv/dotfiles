@@ -951,8 +951,7 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("%s\n" % (format % args))
 
     def address_string(self):
-        # A Unix socket's client has no address; nginx is the only one.
-        return str(self.client_address[0]) if self.client_address else "nginx"
+        return str(self.client_address[0]) if self.client_address else "unix"
 
 
 # The first descriptor systemd passes (sd_listen_fds(3)).

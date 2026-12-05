@@ -12,8 +12,8 @@ wheatley, the always-on server, and does three jobs:
 
 It is one Python process using only the standard library
 (`svcctl.py` plus its `host_pages.py` module). It runs unprivileged, behind
-the dashboard's nginx, on a Unix socket (`/run/svcctl.sock`) that only nginx
-may connect to. Every
+the dashboard's nginx, on a Unix socket (`/run/svcctl.sock`) shared with the
+restricted SSH account for menu actions. Every
 remote operation, read or write, leaves wheatley as an SSH login to a
 dedicated user on the target host. That user's only key is pinned to a forced
 command that accepts a fixed set of verbs.
@@ -44,6 +44,7 @@ flowchart LR
   end
   subgraph wheatley
     nginx["nginx, dashboard vhost<br/>reads open; login on the tailnet only"]
+    menu_ssh["sshd → svcctl-ssh<br/>forced command"]
     svcctl["svcctl, /run/svcctl.sock<br/>/api/svc/ + /api/hosts/"]
     systemd["systemd / logind<br/>(polkit-gated D-Bus)"]
     eval["dotfiles-eval.timer<br/>master.json"]
@@ -54,6 +55,7 @@ flowchart LR
     nas["Companion Cube (NAS)<br/>WoL + SNMP"]
   end
   browser & waybar & rofi --> nginx --> svcctl
+  rofi -- "actions over SSH" --> menu_ssh --> svcctl
   svcctl --> systemd
   svcctl --> ssh --> dispatch
   svcctl -- "ping, TCP connect, WoL" --> targets
@@ -68,6 +70,10 @@ flowchart LR
 - **Terminals don't go through svcctl.** nginx proxies `/<host>/terminal/`
   straight to each host's ttyd over the tailnet, behind the same login as the
   actions.
+- **Rofi actions use SSH.** Wheatley accepts keys explicitly listed in
+  `my.homelab.dashboardSshAuthorizedKeys` and runs a forced command that submits
+  the action to svcctl's Unix socket. The same action and target allowlists
+  apply to browser and menu requests.
 - **Requests never wait on the network for live state.** Remote state is kept
   by background threads, and `GET /api/svc/status` answers from memory. The
   only exception is this host's own switch and unit states (see
@@ -366,7 +372,8 @@ allowlist and polkit are each enforced twice: on wheatley and on the target.
 | Layer | Enforced by | Rules out |
 |---|---|---|
 | Network reach | nginx on the LAN and tailnet | The internet |
-| Socket permissions | `/run/svcctl.sock`: owner svcctl, group nginx, mode 0660, created by `svcctl.socket` | Anything else on wheatley reaching svcctl without nginx's login |
+| Socket permissions | `/run/svcctl.sock`: owner svcctl, group svcctl-api, mode 0660, created by `svcctl.socket` | Other unprivileged accounts reaching svcctl directly |
+| Menu action login | `svcctl-ssh` keys with `restrict,command=` | Unlisted keys, shells, forwarding and commands outside the dashboard action list |
 | Custom header | `X-Svcctl: 1` | Other websites driving the API |
 | Login on the tailnet only | `geo $dashboard_tailnet`, then 403 in the rewrite phase | The password crossing the LAN in the clear (the dashboard is plain HTTP) |
 | Basic auth | `auth_basic $dashboard_action_realm` on non-GET, logs, terminals | Unauthenticated actions |
