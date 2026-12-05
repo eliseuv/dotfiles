@@ -25,9 +25,9 @@ in
     # Imported by learning repos' CLAUDE.md; scaffolded there by the scope skill.
     home.file.".claude/includes/assisted-learning.md".source = ./assisted-learning.md;
 
+    my.home.agentSkills = workflowSkills;
+
     programs = {
-      claude-code.skills = workflowSkills;
-      codex.skills = workflowSkills;
       # Repos carry their agent rules in CLAUDE.md, often as `@path` imports
       # (the assisted-learning rules of every learning repo); Codex reads
       # neither, so it is told to, rather than given per-repo copies that drift.

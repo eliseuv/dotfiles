@@ -88,8 +88,9 @@ in
     };
     home.shellAliases.h = "herdr";
 
+    my.home.agentSkills.herdr = "${generated}/skill";
+
     programs.claude-code = {
-      skills.herdr = "${generated}/skill";
       hooks."herdr-agent-state.sh" = "${generated}/claude.sh";
       # Claude Code rewrites settings.json itself (/config, theme), so merge
       # the declared keys into a writable file instead of owning it outright.
@@ -109,7 +110,6 @@ in
     };
 
     programs.codex = {
-      skills.herdr = "${generated}/skill";
       mutableSettings = true;
       settings.features.hooks = true;
       hooks.SessionStart = [
