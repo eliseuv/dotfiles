@@ -27,6 +27,19 @@ RETIRED_KINDS = {"scope", "curriculum"}
 UNIT_PLANNED_SECTIONS = ["Build", "Milestone", "Checkpoint"]
 MANUAL_PLANNED_SECTIONS = ["Context", "Hazards", "Steps", "Afterwards"]
 
+# A project epic holds its future POCs, checkpoints and units as prose in its
+# `## Plan` section; they become tasks one ready item at a time once the epic
+# is started. Plan items need the sections their task will need to be extracted.
+STARTED_STATUSES = {"active", "done"}
+STRUCTURED_KINDS = {"poc", "checkpoint", "unit"}
+PLAN_ITEM = re.compile(r"^###\s+(?P<label>(?:[A-Z]/)?U\d+|P\d+|CP-\d+)\b[ \t]*(?P<title>.*)$", re.MULTILINE)
+PLAN_ITEM_SECTIONS = {
+    "unit": ["Build", "Milestone", "Checkpoint"],
+    "poc": ["Objective", "Scope"],
+    "checkpoint": ["Deliverables"],
+}
+TASK_REF = re.compile(r"^[A-Z][A-Z0-9]*-[A-Z0-9]+$")
+
 
 def run_aven(global_args, *args, missing_field_ok=False):
     result = subprocess.run(
@@ -50,6 +63,56 @@ def missing_sections(description, headings):
     return [h for h in headings if not has_section(description, h)]
 
 
+def section_body(description, heading):
+    pattern = rf"^##\s+{re.escape(heading)}\s*$\n(?P<body>.*?)(?=^##\s|\Z)"
+    match = re.search(pattern, description or "", re.MULTILINE | re.DOTALL)
+    return match.group("body") if match else ""
+
+
+def plan_kind(label):
+    return "checkpoint" if label.startswith("CP-") else "poc" if label.startswith("P") else "unit"
+
+
+def parse_plan(description):
+    """The items of a project epic's `## Plan`: label, kind, title, POC, the
+    `Depends on:` tokens and the `####` sections present. Text before the first
+    `###` item is free prose; a `###` heading that is not an item is an error."""
+    body = section_body(description, "Plan")
+    items, errors = [], []
+    for stray in re.findall(r"^###\s+(.*)$", body, re.MULTILINE):
+        if not PLAN_ITEM.match("### " + stray):
+            errors.append(f"'### {stray}' in '## Plan' is not a plan item (U<n>, <topic>/U<n>, P<n> or CP-<n>)")
+    matches = list(PLAN_ITEM.finditer(body))
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(body)
+        text = body[match.end():end]
+        fields = dict(re.findall(r"^(POC|Depends on):[ \t]*(.*)$", text, re.MULTILINE))
+        depends = [d.strip() for d in fields.get("Depends on", "").split(",") if d.strip()]
+        # A section counts only with a body, as on tasks.
+        sections = {m.group("heading") for m in re.finditer(
+            r"^####\s+(?P<heading>.+?)\s*$\n(?P<body>.*?)(?=^####\s|\Z)", text, re.MULTILINE | re.DOTALL)
+            if m.group("body").strip()}
+        items.append({
+            "label": match.group("label"), "kind": plan_kind(match.group("label")),
+            "title": match.group("title").strip(), "poc": fields.get("POC", "").strip() or None,
+            "depends": depends, "sections": sections,
+        })
+    return items, errors
+
+
+def task_label(context):
+    """The label a structured task answers to in its epic's plan."""
+    metadata = context["metadata"]
+    kind = metadata.get("kind")
+    if kind == "unit" and "unit" in metadata:
+        return f"{metadata['topic']}/{metadata['unit']}" if metadata.get("topic") else metadata["unit"]
+    if kind == "poc":
+        return metadata.get("poc")
+    if kind == "checkpoint":
+        return metadata.get("cp")
+    return None
+
+
 def lint(tasks, contexts):
     errors, warnings = [], []
 
@@ -65,6 +128,74 @@ def lint(tasks, contexts):
         return contexts[parent["id"]]
 
     pocs_by_label = {}  # (parent epic ID, "P1") -> context of the POC task
+
+    # Every label each project epic answers to: its plan items and its
+    # extracted children. Used to resolve `Depends on:` across epics.
+    tasks_by_ref = {t["ref"]: t for t in tasks}
+    labels_by_epic = {}  # epic ID -> {label: "plan" | "task"}
+    for task_id, context in contexts.items():
+        if context["metadata"].get("kind") == "project":
+            items, _ = parse_plan(context["task"]["description"])
+            labels_by_epic.setdefault(task_id, {}).update({i["label"]: "plan" for i in items})
+    for task_id, context in contexts.items():
+        parent = context.get("epic_parent")
+        label = task_label(context) if context["metadata"].get("kind") in STRUCTURED_KINDS else None
+        if parent and label and parent["id"] in labels_by_epic:
+            labels_by_epic[parent["id"]][label] = "task"
+
+    def open_structured_children(epic_id):
+        return [
+            t["ref"] for t in tasks
+            if t["status"] not in CLOSED_STATUSES and kind_of(t["id"]) in STRUCTURED_KINDS and (contexts[t["id"]].get("epic_parent") or {}).get("id") == epic_id
+        ]
+
+    def resolves(token, epic_id):
+        """A `Depends on:` token: a label in this epic, a task ref, or
+        `<epic-ref> <label>`. References outside the loaded tasks are trusted."""
+        if token in labels_by_epic.get(epic_id, {}):
+            return True
+        parts = token.split()
+        if len(parts) == 1 and TASK_REF.match(parts[0]):
+            return True
+        if len(parts) == 2 and TASK_REF.match(parts[0]):
+            other = tasks_by_ref.get(parts[0])
+            return other is None or parts[1] in labels_by_epic.get(other["id"], {})
+        return False
+
+    def lint_plan(task, context):
+        """Errors for one project epic's `## Plan` and for extracted work in an
+        epic that has not started."""
+        found = []
+        items, parse_errors = parse_plan(context["task"]["description"])
+        found += parse_errors
+        track = context["metadata"].get("track")
+        seen = set()
+        for item in items:
+            label, kind = item["label"], item["kind"]
+            if label in seen:
+                found.append(f"plan item {label} appears twice")
+            seen.add(label)
+            if labels_by_epic.get(task["id"], {}).get(label) == "task":
+                found.append(f"plan item {label} is already a task; remove it from '## Plan'")
+            if (kind == "unit") != (track == "learning"):
+                found.append(f"plan item {label} does not fit a track={track} epic")
+            for heading in PLAN_ITEM_SECTIONS[kind]:
+                if heading not in item["sections"]:
+                    found.append(f"plan item {label} has no '#### {heading}' section")
+            if kind == "checkpoint":
+                if item["poc"] is None:
+                    found.append(f"plan item {label} has no 'POC:' line")
+                elif item["poc"] not in labels_by_epic.get(task["id"], {}):
+                    found.append(f"plan item {label} names POC {item['poc']}, which is neither planned nor a task")
+            for token in item["depends"]:
+                if not resolves(token, task["id"]):
+                    found.append(f"plan item {label} depends on '{token}', which resolves to nothing")
+        if task["status"] not in STARTED_STATUSES:
+            extracted = open_structured_children(task["id"])
+            if extracted:
+                found.append(f"epic has not started but holds open {', '.join(extracted)}; "
+                             "fold them back into '## Plan' or start the epic")
+        return found
 
     for task in tasks:
         context = contexts.get(task["id"])
@@ -107,6 +238,9 @@ def lint(tasks, contexts):
                 errors.append(f"{ref}: project epic has no '## {heading}' section")
             if status == "active" and not any(n["body"].lstrip().startswith("Handoff:") for n in context["notes"]):
                 warnings.append(f"{ref}: active project epic has no 'Handoff:' note")
+            errors.extend(f"{ref}: {e}" for e in lint_plan(task, context))
+            if status == "active" and not open_structured_children(task["id"]) and parse_plan(description)[0]:
+                warnings.append(f"{ref}: active epic has no open POC, checkpoint or unit; extract the next ready plan item")
 
         elif kind == "poc":
             if task["is_epic"]:

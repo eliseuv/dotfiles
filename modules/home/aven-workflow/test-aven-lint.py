@@ -14,11 +14,13 @@ def fixture():
             ('c', 'checkpoint', {'cp': 'CP-1', 'poc': 'P1'}, '## Deliverables\nD\n## Acceptance\nA\n## Verification\nV'),
         ):
             tid = epic + suffix
-            task = dict(id=tid, ref=tid, project='group', status='todo', is_epic=not suffix)
+            # The epics are started: only a started epic may hold extracted work.
+            task = dict(id=tid, ref=tid, project='group', status='todo' if suffix else 'active', is_epic=not suffix)
             parent = {'id': epic} if suffix else None
             task['epic_parent'] = parent
             tasks.append(task)
-            contexts[tid] = dict(task={**task, 'description': description}, metadata={'kind': kind, **meta}, epic_parent=parent, notes=[], dependencies={'depends_on': [], 'blocks': []})
+            notes = [] if suffix else [{'body': 'Handoff: P1 CP-1, next: run it.'}]
+            contexts[tid] = dict(task={**task, 'description': description}, metadata={'kind': kind, **meta}, epic_parent=parent, notes=notes, dependencies={'depends_on': [], 'blocks': []})
         contexts[epic + 'p']['dependencies']['depends_on'] = [{'id': epic + 'c', 'display_ref': epic + 'c', 'status': 'todo', 'deleted': False}]
     return tasks, contexts
 
@@ -84,6 +86,66 @@ class ManualTasks(unittest.TestCase):
         tasks, contexts = manual_fixture(self.FULL)
         contexts['ac']['dependencies']['depends_on'] = [{'id': 'm', 'display_ref': 'm', 'status': 'todo', 'deleted': False}]
         self.assertEqual(lint(tasks, contexts), ([], []))
+
+
+def learning_epic(description, status='todo'):
+    """One learning epic with no extracted units; the plan is in `description`."""
+    task = dict(id='l', ref='l', project='group', status=status, is_epic=True, epic_parent=None)
+    notes = [{'body': 'Handoff: U1, next: start.'}] if status == 'active' else []
+    context = dict(task={**task, 'description': '## Goals\nG\n## Non-goals\nN\n' + description},
+                   metadata={'kind': 'project', 'track': 'learning', 'repo': '/tmp/l'},
+                   epic_parent=None, notes=notes, dependencies={'depends_on': [], 'blocks': []})
+    return [task], {'l': context}
+
+
+UNIT = '#### Build\nB\n#### Milestone\nM\n#### Checkpoint\nC\n'
+
+
+class Plans(unittest.TestCase):
+    def test_plan_only_epic_passes(self):
+        plan = '## Plan\nIntro prose.\n### A/U1 First\n' + UNIT + '### A/U2 Second\nDepends on: A/U1\n' + UNIT
+        self.assertEqual(lint(*learning_epic(plan)), ([], []))
+
+    def test_plan_item_needs_its_sections(self):
+        errors, _ = lint(*learning_epic('## Plan\n### U1 First\n#### Build\nB\n'))
+        self.assertEqual(sorted(errors), ["l: plan item U1 has no '#### Checkpoint' section",
+                                          "l: plan item U1 has no '#### Milestone' section"])
+
+    def test_unresolved_dependency_fails(self):
+        errors, _ = lint(*learning_epic('## Plan\n### U1 First\nDepends on: U9\n' + UNIT))
+        self.assertEqual(errors, ["l: plan item U1 depends on 'U9', which resolves to nothing"])
+
+    def test_task_refs_and_other_epics_resolve(self):
+        plan = '## Plan\n### U1 First\nDepends on: CAR-DD9A, OTHER-EPIC U3\n' + UNIT
+        self.assertEqual(lint(*learning_epic(plan)), ([], []))
+
+    def test_stray_heading_and_track_mismatch_fail(self):
+        errors, _ = lint(*learning_epic('## Plan\n### Notes\n### P1 A POC\n#### Objective\nO\n#### Scope\nS\n'))
+        self.assertIn("l: '### Notes' in '## Plan' is not a plan item (U<n>, <topic>/U<n>, P<n> or CP-<n>)", errors)
+        self.assertIn("l: plan item P1 does not fit a track=learning epic", errors)
+
+    def test_checkpoint_needs_a_known_poc(self):
+        tasks, contexts = fixture()
+        contexts['a']['task']['description'] += '\n## Plan\n### CP-2 Next\nPOC: P7\n#### Deliverables\nD\n'
+        errors, _ = lint(tasks, contexts)
+        self.assertEqual(errors, ["a: plan item CP-2 names POC P7, which is neither planned nor a task"])
+
+    def test_extracted_item_left_in_plan_fails(self):
+        tasks, contexts = fixture()
+        contexts['a']['task']['description'] += '\n## Plan\n### CP-1 Again\nPOC: P1\n#### Deliverables\nD\n'
+        errors, _ = lint(tasks, contexts)
+        self.assertEqual(errors, ["a: plan item CP-1 is already a task; remove it from '## Plan'"])
+
+    def test_unstarted_epic_with_extracted_work_fails(self):
+        tasks, contexts = fixture()
+        tasks[0]['status'] = 'todo'
+        contexts['a']['task']['status'] = 'todo'
+        errors, _ = lint(tasks, contexts)
+        self.assertEqual(errors, ["a: epic has not started but holds open ap, ac; fold them back into '## Plan' or start the epic"])
+
+    def test_active_epic_with_only_plan_left_warns(self):
+        _, warnings = lint(*learning_epic('## Plan\n### U1 First\n' + UNIT, status='active'))
+        self.assertEqual(warnings, ["l: active epic has no open POC, checkpoint or unit; extract the next ready plan item"])
 
 
 unittest.main()
