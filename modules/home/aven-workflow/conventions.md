@@ -15,11 +15,12 @@ Structure is expressed with aven's own primitives plus a `kind` metadata key.
 |---|---|
 | Captured, untriaged thought | task, `status=inbox` — in the project inferred from cwd, else unassigned |
 | Project | aven project; groups related epics and tasks, with no repo requirement |
-| Project or learning epic (scope and all planned work) | an epic in an aven project, `kind=project track=project\|learning language=<flake> repo=<absolute-path>`; sections `## Goals` (measurable), `## Non-goals`, and as needed `## Problem`/`## Motivation`, `## Prerequisites`, `## Constraints`, `## Architecture`, `## Interfaces`. Every POC, checkpoint and unit is its child |
+| Project or learning epic (scope and all planned work) | an epic in an aven project, `kind=project track=project\|learning language=<flake> repo=<absolute-path>`; sections `## Goals` (measurable), `## Non-goals`, `## Plan` (see below), and as needed `## Problem`/`## Motivation`, `## Prerequisites`, `## Constraints`, `## Architecture`, `## Interfaces`. Every POC, checkpoint and unit is either an item of its plan or, once extracted, its child task |
+| Planned work not yet started | a `### <label> <title>` item in the project epic's `## Plan`: `P1`, `CP-3` (with a `POC: P1` line) or `U2` (`A/U2` in a strand), with a `Depends on:` line where it has prerequisites (plan labels of the same epic, task refs, or `<epic-ref> <label>` for another epic's plan) and `####` headings for the sections its task will carry. Minimum: POC `Objective`, `Scope`; checkpoint `Deliverables`; unit `Build`, `Milestone`, `Checkpoint` |
 | Decision, ruled-out approach, assumption, risk | note on the project epic |
 | Proof of concept | task `kind=poc poc=P1`, child of the project epic, sections `## Objective`, `## Scope`, `## Acceptance` (the integrated scenario), `## Verification`; depends on each of its checkpoints, so it closes last |
 | Checkpoint | task `kind=checkpoint cp=CP-3 poc=P1`, child of the project epic, sections `## Deliverables`, `## Acceptance`, `## Verification` |
-| Prerequisite | `aven dep add <checkpoint> <prerequisite>` |
+| Prerequisite | `aven dep add <checkpoint> <prerequisite>` between tasks; a `Depends on:` line between plan items |
 | Open question | task `kind=question` that blocks what it gates (`dep add`) |
 | Evidence | note beginning `Evidence:`, appended before a checkpoint or POC goes `done` |
 | Handoff (between agent sessions) | the latest note beginning `Handoff:` on the project epic — `aven context` shows it |
@@ -35,6 +36,14 @@ Structure is expressed with aven's own primitives plus a `kind` metadata key.
 - `todo` / `active` — planned or in progress; the full section set is required.
   Implemented-but-unverified stays `active`, with a note saying what is missing.
 - `done` — finished, with observed evidence. `canceled` — dropped; say why in a note.
+
+A project epic is **proposed** while `backlog` or `todo`: all its planned work
+is in `## Plan`, and it has no open POC, checkpoint or unit tasks. It is
+**started** when it goes `active` (the `scope` skill's start step), and from
+then on work is extracted **just in time**: an item becomes a task only once
+everything in its `Depends on:` is done — a POC together with its checkpoints,
+a unit on its own — and leaves `## Plan` as it does. The backlog therefore
+never holds future work blocked behind other work; the plan does.
 
 Project status is derived, not stored: paused means its open tasks are deferred
 with `--available-at`; frozen means it has no open tasks.
@@ -65,10 +74,14 @@ with `--available-at`; frozen means it has no open tasks.
 - aven cannot nest epics, so POCs are tasks, not epics; a checkpoint names its
   POC through `poc=` metadata within the same epic. POC and checkpoint IDs are
   local to their epic; unit IDs are local to their epic and topic strand.
-- No repo is created without a project epic with goals and non-goals, a planned
-  POC with at least one checkpoint (or at least one unit), and a clean
-  `aven-lint --epic <ref>`. The `scope` skill owns that gate.
+- No repo is created before its epic starts, and an epic starts only with goals
+  and non-goals, a plan holding a POC with at least one checkpoint (or at least
+  one unit), and a clean `aven-lint --epic <ref>`. The `scope` skill owns that
+  gate; starting scaffolds the repo when it does not exist yet.
+- When an extracted item closes, extract the next ready plan items in the same
+  session (any skill doing the work may); never extract an item whose
+  `Depends on:` is still open.
 - Skills: `capture` (never asks), `triage` (drains the inbox), `scope` (settles
-  structure, scaffolds repos), `audit` (reviews a project against its repo),
+  structure, starts epics, scaffolds repos), `audit` (reviews a project against its repo),
   `human-handoff` (files the steps only the user can do).
 - Keep task refs out of commits, PRs and anything external.
