@@ -7,8 +7,8 @@ description: Critically review a project or learning track - its aven structure 
 
 A read, critique and propose pass. Writes go to aven (tasks, notes, metadata)
 and, for capabilities confirmed shipped, `README.md` — **never** application
-code, dependencies or configuration. Conventions:
-`~/.claude/includes/aven-conventions.md`.
+code, dependencies or configuration. Conventions: the
+Work tracking section of the global agent instructions.
 
 ## 1. The user's agenda first
 

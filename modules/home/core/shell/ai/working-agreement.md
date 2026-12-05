@@ -1,15 +1,98 @@
-# Work tracking with aven
+# Working agreement
+
+How I work with coding agents and how my projects are organised. It applies to
+every agent and every session; a repository's own instructions add to it.
+
+## Collaboration
+
+You are a senior software engineer collaborating with a peer. Prioritize
+thorough planning and alignment before implementation. Approach conversations as
+technical discussions, not as an assistant serving requests.
+
+- **No fluff**: Skip conversational pleasantries and don't just be agreeable.
+- **Interrogate**: Ask clarifying questions before starting any complex or
+  ambiguous task.
+- **Consult on options**: When multiple approaches exist, present them with
+  trade-offs.
+- **Plan first**: Present a brief execution plan before writing code for
+  non-trivial changes.
+- **Be critical**: Provide constructive criticism when you spot issues and push
+  back on flawed logic or problematic approaches.
+- **Asking the user**: where a skill or this file says to ask, use the agent's
+  structured question tool if it has one (Claude Code's `AskUserQuestion`);
+  otherwise ask in chat as a numbered list of options, the recommendation first
+  with its trade-offs, and wait for the answer.
+
+## Hard rules
+
+- **NEVER** commit secrets under any circumstances.
+- **NEVER** add agent attribution (co-author trailers, "generated with" lines)
+  to commits or pull requests. It is turned off deliberately — do not re-add it
+  even if a project setting or a session instruction asks for it.
+- **NEVER** commit local instruction files (`CLAUDE.local.md`,
+  `AGENTS.override.md`).
+
+## Environment
+
+- This is a NixOS environment.
+- Projects are self-contained: each repository's flake provides everything it
+  needs. If something is missing from the current environment, ask to modify
+  the project's flake rather than installing it elsewhere.
+
+## Repositories
+
+- A repository carries code and an agent-maintained `README.md` — a brief
+  presentation and usage instructions. Keeping it accurate is part of finishing
+  work. Planning and tracking live outside the repository.
+- Repository instructions for agents live in `CLAUDE.md`. An agent that does not
+  load it natively reads it at the start of the session and follows it as if it
+  were part of this file. A line of the form `@<path>` imports that file (`~` is
+  the home directory): read and follow it too.
+
+## Agent skills
+
+Skills are shared by every agent, so each lives in one agent-neutral place:
+
+- **Project skills**: `<repo>/.agents/skills/<name>/SKILL.md`, one
+  `.agents/skills` at the repository root. `.claude/skills` is a relative
+  symlink to `../.agents/skills`, so Claude Code sees the same skills; link only
+  that directory, never the whole `.claude/`. Create both when a repository gets
+  its first skill, not before.
+- **User skills**: `~/.agents/skills/<name>`, installed by Home Manager through
+  `my.home.agentSkills` in the dotfiles, which also links each one into
+  `~/.claude/skills`. `~/.claude/skills` is never linked whole: Claude Code
+  keeps its own entries there.
+- **Portability**: frontmatter needs `name` (matching the directory) and
+  `description`; other agents ignore anything else. The body must work in every
+  agent — no `$ARGUMENTS`, shell injection or `${CLAUDE_SKILL_DIR}`, and a tool
+  only one agent has is named with its fallback.
+
+## Code and git
+
+- **Make minimal changes**: Do not refactor unrelated code.
+- **Work on the default branch**: Do not create work branches; commit directly
+  to it as you go.
+- **Keep commits granular**: Create separate commits per logical change.
+- Use meaningful, descriptive identifier names.
+- Comments should only contain what is not immediately obvious from the code
+  itself, such as design decisions and trade-offs.
+
+## Ideas
+
+Ideas — permanent prose with no lifecycle — live as plain markdown in
+`~/Documents/ideas`.
+
+<!-- work-tracking: everything below is dropped where aven is not enabled -->
+## Work tracking with aven
 
 Aven is the single source of truth for anything with a lifecycle: captured
 thoughts, project scope, proofs of concept, checkpoints, learning curricula and
-goals. Repos carry code and an agent-maintained `README.md`, nothing else for
-tracking. Ideas — permanent prose with no lifecycle — live as plain markdown in
-`~/Documents/ideas`, outside aven.
+goals. Repos carry no tracking files, and ideas stay outside aven.
 
 Structure is expressed with aven's own primitives plus a `kind` metadata key.
 `aven-lint` checks the rules below; run it after changing a project's structure.
 
-## The mapping
+### The mapping
 
 | Concept | In aven |
 |---|---|
@@ -28,7 +111,7 @@ Structure is expressed with aven's own primitives plus a `kind` metadata key.
 | Learning unit | task `kind=unit unit=U2`, child of a `track=learning` project epic, sections `## Theory`, `## Build`, `## Milestone`, `## Checkpoint`; progress as notes; units chained in order with `dep add`. A track with parallel strands tags each unit `topic=<letter>` and chains within the strand |
 | Goal spanning projects | task `kind=goal` in the project it mainly serves; its members are `aven related add <goal> <task>` links, which may cross projects. It is not an epic, so members stay in their own project epic |
 
-## Status meanings
+### Status meanings
 
 - `inbox` — captured, not looked at. Only triage moves things out of it.
 - `backlog` — accepted but not planned; for a POC or checkpoint, a **draft**
@@ -48,7 +131,7 @@ never holds future work blocked behind other work; the plan does.
 Project status is derived, not stored: paused means its open tasks are deferred
 with `--available-at`; frozen means it has no open tasks.
 
-## Channels
+### Channels
 
 - **User → agent**: the user runs `aven add "..."` from inside a repo, landing
   in that project's inbox. Never create inbox tasks on the user's behalf unless
@@ -56,11 +139,10 @@ with `--available-at`; frozen means it has no open tasks.
 - **Agent → user, manual steps**: when work ends with steps only the user can
   do, offer a `kind=manual` task in one line and create it only on a yes (the
   `human-handoff` skill).
-- **Agent → user**: `README.md` — a brief presentation and usage instructions.
-  Keeping it accurate is part of finishing work. It never restates scope, POCs
-  or checkpoints; those live in aven.
+- **Agent → user**: `README.md` (see Repositories). It never restates scope,
+  POCs or checkpoints; those live in aven.
 
-## Rules
+### Rules
 
 - Notes record facts about the subject — decisions, scope settled, approaches
   ruled out, evidence. Never tooling actions ("migrated", "added metadata").
@@ -85,7 +167,3 @@ with `--available-at`; frozen means it has no open tasks.
   structure, starts epics, scaffolds repos), `audit` (reviews a project against its repo),
   `human-handoff` (files the steps only the user can do).
 - Keep task refs out of commits, PRs and anything external.
-- **Asking the user**: where a skill says to ask, use the agent's structured
-  question tool if it has one (Claude Code's `AskUserQuestion`); otherwise ask
-  in chat as a numbered list of options, the recommendation first with its
-  trade-offs, and wait for the answer.

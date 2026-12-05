@@ -18,9 +18,6 @@ in
         pkgs-master.claude-code
       else
         pkgs-master.claude-code.override { manifest = lib.importJSON manifestOverride; };
-
-    # Writes developer_preferences.md to <configDir>/CLAUDE.md
-    context = ./developer_preferences.md;
   };
 
   home.shellAliases.a = "claude";

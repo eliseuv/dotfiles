@@ -6,8 +6,9 @@ description: Scope a new project or learning track in aven, or revise an existin
 # scope
 
 Settle what a project (or learning track) is before anything gets built, and
-record it in aven as structure, not as a document. Read
-`~/.claude/includes/aven-conventions.md` for the mapping; this skill assumes it.
+record it in aven as structure, not as a document. The
+mapping is in the Work tracking section of the global agent instructions; this
+skill assumes it.
 
 ## 0. New, or a resume?
 

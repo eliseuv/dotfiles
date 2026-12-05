@@ -1,5 +1,6 @@
-# The agent-facing layer on top of aven: the shared conventions every session
-# imports, and the checker that enforces them. Follows programs.aven.enable so
+# The agent-facing layer on top of aven: the workflow skills and the checker
+# that enforces the conventions (the work-tracking part of
+# core/shell/ai/working-agreement.md). Follows programs.aven.enable so
 # it only exists where aven does.
 { config, lib, pkgs, ... }:
 let
@@ -18,28 +19,12 @@ in
 
     home.packages = [ avenLint ];
 
-    # Both agents load the same conventions globally, including remote sessions.
-    # Codex does not expand Claude-style @ imports.
-    home.file.".claude/includes/aven-conventions.md".source = ./conventions.md;
-
     # Imported by learning repos' CLAUDE.md; scaffolded there by the scope skill.
     home.file.".claude/includes/assisted-learning.md".source = ./assisted-learning.md;
 
     my.home.agentSkills = workflowSkills;
 
     programs = {
-      # Repos carry their agent rules in CLAUDE.md, often as `@path` imports
-      # (the assisted-learning rules of every learning repo); Codex reads
-      # neither, so it is told to, rather than given per-repo copies that drift.
-      codex.context = builtins.readFile ./conventions.md + ''
-
-        ## Repository instructions in CLAUDE.md
-
-        If the repository has a `CLAUDE.md`, read it at the start of the session
-        and follow it as if it were part of this file. A line of the form
-        `@<path>` imports that file (`~` is the home directory): read and follow
-        it too.
-      '';
       codex.settings.sandbox_workspace_write.writable_roots = [
         "${config.home.homeDirectory}/Projects"
         "${config.home.homeDirectory}/dotfiles"

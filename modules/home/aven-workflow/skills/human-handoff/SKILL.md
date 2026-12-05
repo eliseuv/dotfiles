@@ -8,7 +8,7 @@ description: File the steps only the user can do - adding secrets, deploying or 
 Turn "what's left for you" into a task the user can follow weeks later without
 this session: every command exact, every step ending in what they should see,
 and every trap named before the step that springs it. Conventions live in
-`~/.claude/includes/aven-conventions.md`; this skill files a `kind=manual`
+the Work tracking section of the global agent instructions; this skill files a `kind=manual`
 task.
 
 ## 0. Offer, don't impose

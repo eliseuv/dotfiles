@@ -1,4 +1,4 @@
-"""Check aven's structural conventions (see conventions.md).
+"""Check aven's structural conventions (see working-agreement.md).
 
 A port of the vault's `spec validate` rubric onto aven primitives. Requirement
 coverage (`covers:` goal IDs) is deliberately not ported: goals are prose in the

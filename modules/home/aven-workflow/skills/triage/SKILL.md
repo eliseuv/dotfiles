@@ -7,7 +7,8 @@ description: Work through aven's inbox with the user - survey it grouped by proj
 
 Empty the inbox by deciding where each entry belongs. The inbox is a capture
 buffer, not a history: every entry leaves `inbox` status by the end, one way or
-another. Conventions live in `~/.claude/includes/aven-conventions.md`.
+another. Conventions live in the Work tracking section of the global agent
+instructions.
 
 ## 1. Survey
 
