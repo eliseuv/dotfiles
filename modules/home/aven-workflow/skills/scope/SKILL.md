@@ -1,6 +1,6 @@
 ---
 name: scope
-description: Scope a new project or learning track in aven, or revise an existing one - interrogate the user into goals, non-goals and a first proof of concept with demonstrable checkpoints (or a curriculum of units for a learning track), and scaffold its repository once the scope passes aven-lint. Use when the user wants to start, plan, scope, spec out or iterate on a project or learning track, or to create the repo for one.
+description: Scope a new project or learning track in aven, or revise an existing one - interrogate the user into goals, non-goals and a plan of proofs of concept with demonstrable checkpoints (or a curriculum of units for a learning track), kept in the epic's description until work begins; then start the epic - scaffold its repository and extract the first ready work into tasks. Use when the user wants to start, plan, scope, spec out or iterate on a project or learning track, begin work on one, or create the repo for one.
 ---
 
 # scope
@@ -53,7 +53,8 @@ immediately** — no batching behind "shall I apply?"; the answer is the go-ahea
 Keep going until the user is satisfied, checking back in ("does this cover it?").
 
 **The project epic** — one epic for this repo or learning track, holding its
-scope and, as children, every POC, checkpoint and unit: `aven add "<name>" --epic --metadata
+scope and, in its `## Plan`, every POC, checkpoint and unit until work starts
+(§4): `aven add "<name>" --epic --metadata
 kind=project --metadata track=project|learning --metadata language=<flake>
 --metadata repo=<absolute-path> --project <key> --status backlog`,
 description sections in this order, as they settle:
@@ -67,34 +68,61 @@ description sections in this order, as they settle:
   doesn't start three units too early.
 - `## Constraints`, `## Architecture`, `## Interfaces` (project, as needed for
   the current POC — not speculative infrastructure).
+- `## Plan` — the POCs and checkpoints, or the units, as items (below). Nothing
+  planned becomes a task while the epic is proposed.
 
 `language` names a fragment in `~/Projects/flakes/` (`<language>.flake.nix`); a
 track wanting something without one is a legitimate answer, but say a fragment
 must be written before scaffolding. Decisions, ruled-out approaches and
 assumptions are notes on the project epic.
 
+### Plan items
+
+Each planned POC, checkpoint or unit is a `###` item in `## Plan`, written so
+that extracting it later (§4) is mechanical: its `####` headings become the
+task's `##` sections, its label its metadata, its `Depends on:` line its
+`dep add` links. Prose before the first item is allowed.
+
+```markdown
+## Plan
+
+### P1 Parse and echo one message
+#### Objective
+...
+#### Scope
+...
+
+### CP-1 Round-trip a fixture
+POC: P1
+Depends on: CP-2
+#### Deliverables
+...
+```
+
+`Depends on:` takes plan labels of this epic, task refs (`CAR-DD9A`), or
+`<epic-ref> <label>` for an item in another epic's plan. Order of listing is not
+dependency.
+
 ### Project: POCs and checkpoints
 
-aven cannot nest epics, so POCs and checkpoints are both plain tasks in the
-project epic (`aven epic add <task> <project-epic>`).
+aven cannot nest epics, so POCs and checkpoints become plain tasks in the
+project epic (`aven epic add <task> <project-epic>`) when extracted.
 
-- **POC** — task, `kind=poc poc=P<n>`, sections `## Objective`, `## Scope`
-  (POC-specific exclusions too), and once planned `## Acceptance` (an integrated,
-  end-to-end scenario — completing checkpoints does not prove integration) and
-  `## Verification`. It depends on each of its checkpoints (`aven dep add
-  <poc> <checkpoint>`), so it closes last, on its own `Evidence:` note. Later
-  POCs may stay `backlog` (draft) with only objective and scope; don't pretend
-  their implementation is decided.
-- **Checkpoint** — task, `kind=checkpoint cp=CP-<n> poc=P<n>` (the `poc` value
-  names its POC within the same epic), sections `## Deliverables`,
-  `## Acceptance` (pass/fail),
-  `## Verification` (reproducible: commands, fixtures, expected output).
-  Prerequisites are `aven dep add`; order of listing is not dependency.
-  Prefer a narrow vertical slice that exposes the architectural risk over a
-  horizontal subsystem checklist.
-- **Open question** — task `kind=question` that `dep`-blocks what it gates.
-  Park remaining uncertainty this way rather than expanding interrogation
-  indefinitely.
+- **POC** — item `### P<n>`, task `kind=poc poc=P<n>`, sections `Objective`,
+  `Scope` (POC-specific exclusions too), and by extraction `Acceptance` (an
+  integrated, end-to-end scenario — completing checkpoints does not prove
+  integration) and `Verification`. Its task depends on each of its checkpoints
+  (`aven dep add <poc> <checkpoint>`), so it closes last, on its own
+  `Evidence:` note. Later POCs may carry only objective and scope; don't
+  pretend their implementation is decided.
+- **Checkpoint** — item `### CP-<n>` with a `POC: P<n>` line, task
+  `kind=checkpoint cp=CP-<n> poc=P<n>`, sections `Deliverables`, and by
+  extraction `Acceptance` (pass/fail) and `Verification` (reproducible:
+  commands, fixtures, expected output). Prefer a narrow vertical slice that
+  exposes the architectural risk over a horizontal subsystem checklist.
+- **Open question** — task `kind=question` that `dep`-blocks what it gates (the
+  epic itself while nothing is extracted). Park remaining uncertainty this way
+  rather than expanding interrogation indefinitely.
 
 Never manufacture evidence; it is recorded only after a demonstration runs. If
 an answer changes settled scope, cancel the superseded checkpoint with a note
@@ -103,11 +131,11 @@ naming its replacement and redirect its dependents.
 ### Learning: the curriculum
 
 Not before goals, prerequisites and non-goals are settled — units guessed early
-get thrown away. Each unit is a task in the project epic, `kind=unit
-unit=U<n>`, sections `## Theory`, `## Build`, `## Milestone`, `## Checkpoint` (a
-question the user answers without notes), chained with `dep add` in order. A
-track with independent strands tags each unit `topic=<letter>` and chains
-units within their strand.
+get thrown away. Each unit is an item `### U<n>` in `## Plan` (`### A/U<n>` in a
+track with independent strands, chained within its strand), sections `Theory`,
+`Build`, `Milestone`, `Checkpoint` (a question the user answers without notes),
+chained by `Depends on:`. Extracted, it is a task `kind=unit unit=U<n>`
+(`topic=<letter>` in a strand) whose deps mirror that line.
 
 - Every unit ends in something built; "understand X" cannot be checked.
 - Order by dependency, not by textbook tradition.
@@ -125,21 +153,49 @@ aven-lint --epic <ref>
 
 Resolve substantive gaps rather than filling placeholders. Leave a note on the
 project epic beginning `Handoff:`, naming the current POC and checkpoint (or
-unit) and an executable next action — the latest such note is the handoff. Present the acceptance
+unit) — for a proposed epic, the first ready plan item — and an executable next
+action; the latest such note is the handoff. Present the acceptance
 scenario, first slice, boundaries, decisive choices and open questions, and get
 sign-off unless it was already given this session.
 
-## 4. Scaffold the repo — only when asked, and only through the gate
+## 4. Start the epic — only when asked, and only through the gate
+
+Starting is one act: the epic goes `active`, its repo is scaffolded if it does
+not exist yet, and its first ready work is extracted.
 
 **The gate.** Refuse, and say why, unless all hold:
 
 - `aven-lint --epic <ref>` reports no errors;
 - the project epic exists with goals and non-goals;
-- project: at least one POC in `todo`/`active` with at least one checkpoint;
-  learning: at least one unit;
-- the destination directory does not exist.
+- project: `## Plan` holds a POC with at least one checkpoint; learning: at
+  least one unit;
+- the repo either exists already or its destination does not.
 
-Destination: the epic's `repo` path, normally
+### Extract the ready items
+
+An item is ready when everything in its `Depends on:` is done. Extract every
+ready item — a POC together with its checkpoints — and nothing else:
+
+```sh
+aven add "<title>" --project <key> --status todo --metadata kind=unit \
+  --metadata unit=U<n> [--metadata topic=<letter>] --description-file <file>
+aven epic add <ref> <project-epic>
+aven dep add <ref> <prerequisite-ref>      # one per Depends on: entry
+```
+
+The description file holds the item's `####` sections as `##` sections. Then
+remove the item from `## Plan` (`aven text set`) and rewrite every remaining
+`Depends on:` that named it to its new task ref. A POC and its checkpoints get
+`Acceptance` and `Verification` before they go `todo`; the lint requires them
+on tasks. Set the epic `active`, run `aven-lint --epic <ref>`, and leave a
+`Handoff:` naming the extracted work.
+
+The same extraction runs whenever an extracted item closes and the next plan
+items become ready, in whichever session closes it.
+
+### Scaffold the repo
+
+Only when the epic's repo does not exist yet. Destination: the epic's `repo` path, normally
 `~/Projects/project/<name>` or `~/Projects/learning/<name>`.
 Scope and lint this epic independently of other epics in the same project.
 POC, checkpoint and unit IDs are local to the epic (and topic for units).
