@@ -5,6 +5,11 @@
   ...
 }:
 let
+  # PATCH(julia-symbolserver-1-13): SymbolServer fails to precompile on 1.13.
+  # 1.12 is not in the binary cache, and its installCheckPhase runs Julia's
+  # whole test suite (30+ minutes) on a prebuilt tarball, so skip it.
+  julia = pkgs.julia_112-bin.overrideAttrs { doInstallCheck = false; };
+
   # Notifications are best-effort: headless hosts have no notification daemon,
   # and a failed notify-send must not mark the job itself as failed.
   # Update environment script
@@ -15,8 +20,8 @@ let
   # server env is precompiled strictly to make a broken server fail the update.
   julia-env-update = pkgs.writeShellScriptBin "julia-env-update" ''
     status=0
-    ${lib.getExe pkgs.julia-bin} --eval 'using Pkg; Pkg.add("Pluto"); Pkg.update()' || status=1
-    ${lib.getExe pkgs.julia-bin} --project=@nvim-lspconfig --eval 'using Pkg; Pkg.update(); Pkg.precompile(strict=true)' || status=1
+    ${lib.getExe julia} --eval 'using Pkg; Pkg.add("Pluto"); Pkg.update()' || status=1
+    ${lib.getExe julia} --project=@nvim-lspconfig --eval 'using Pkg; Pkg.update(); Pkg.precompile(strict=true)' || status=1
     if [ "$status" -eq 0 ]; then
       ${pkgs.libnotify}/bin/notify-send "Julia" "Environment update completed" || true
     else
@@ -26,7 +31,7 @@ let
   '';
   # Cleanup environment script
   julia-env-gc = pkgs.writeShellScriptBin "julia-env-gc" ''
-    if ${lib.getExe pkgs.julia-bin} --eval "using Pkg; Pkg.gc()"; then
+    if ${lib.getExe julia} --eval "using Pkg; Pkg.gc()"; then
       ${pkgs.libnotify}/bin/notify-send "Julia" "Environment cleanup completed" || true
     else
       ${pkgs.libnotify}/bin/notify-send "Julia" "Environment cleanup failed" -u critical || true
@@ -118,7 +123,7 @@ in
   config = lib.mkIf config.my.home.development.enable {
 
     home.packages = with pkgs; [
-      julia-bin
+      julia
 
       # Environment management scripts
       julia-env-update
