@@ -77,19 +77,6 @@ in
         cp $HOME/.claude/skills/aven/SKILL.md $out/
       '';
 
-      # Migration: copies left by `aven skill install` block the Claude link and
-      # duplicate the skill in Codex. Only a lone SKILL.md naming the aven
-      # skill is removed. Drop once every host has switched past it.
-      home.activation.removeInstalledAvenSkill = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-        for skillDirectory in "$HOME/.claude/skills/aven" "$HOME/.codex/skills/aven"; do
-          if [[ -d "$skillDirectory" && ! -L "$skillDirectory" && -f "$skillDirectory/SKILL.md" && ! -L "$skillDirectory/SKILL.md" ]] \
-            && [[ "$(ls -A "$skillDirectory")" == SKILL.md ]] \
-            && grep -qx 'name: aven' "$skillDirectory/SKILL.md"; then
-            run rm -r $VERBOSE_ARG "$skillDirectory"
-          fi
-        done
-      '';
-
       # Updates come from the flake input, not aven's own check.
       programs.aven.settings.update.automatic_checks = lib.mkDefault false;
 

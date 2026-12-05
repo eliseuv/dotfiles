@@ -21,21 +21,6 @@ in
     '';
   };
 
-  # Migration from programs.claude-code.skills, which made each skill a real
-  # directory of links; Home Manager refuses to replace a directory with a
-  # link. Only directories holding nothing but Home Manager links are removed,
-  # so hand-made content is left to fail loudly. Drop once every host has
-  # switched past it.
-  config.home.activation.replaceManagedClaudeSkillDirectories = lib.hm.dag.entryBefore [ "checkLinkTargets" ] (
-    lib.concatMapStrings (name: ''
-      skillDirectory=${lib.escapeShellArg "${config.home.homeDirectory}/.claude/skills/${name}"}
-      if [[ -d "$skillDirectory" && ! -L "$skillDirectory" ]] \
-        && [[ -z "$(find "$skillDirectory" -mindepth 1 ! -type d ! -lname '/nix/store/*-home-manager-files/*' -print -quit)" ]]; then
-        run rm -r $VERBOSE_ARG "$skillDirectory"
-      fi
-    '') (lib.attrNames skills)
-  );
-
   config.home.file = lib.mkMerge [
     (lib.mapAttrs' (
       name: source: lib.nameValuePair ".agents/skills/${name}" { inherit source; }

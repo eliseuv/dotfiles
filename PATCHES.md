@@ -5,6 +5,17 @@
 Temporary workarounds for upstream breakage, one module per patch under
 `modules/nixos/patches/` and `modules/home/patches/`.
 
+## agent-skills-layout-migration
+
+Clears the old skill layout before Home Manager links the new one: directories under ~/.claude/skills that programs.claude-code.skills filled with links, and the unmanaged copies of the aven skill that `aven skill install` wrote to ~/.claude/skills and ~/.codex/skills. Home Manager will not replace a real directory with a link, so the switch to ~/.agents/skills (Claude Code linked per skill, the aven skill built from the pinned binary) would otherwise abort.
+
+- **Module**: [`modules/home/patches/agent-skills-layout-migration.nix`](modules/home/patches/agent-skills-layout-migration.nix)
+- **Upstream**: none known
+- **Remove when**: Every evf home (GLaDOS, chell, rattmann, tardis, wheatley) has switched to a generation with ~/.agents/skills: on each, ~/.claude/skills/<skill> is a link for every managed skill and ~/.codex/skills/aven does not exist.
+- **Added**: 2026-12-05
+- **Status** (2026-12-05): Switched on GLaDOS only: the steps removed the twelve managed skill directories and both aven copies, and kept standup, synced and .trash. chell, rattmann, tardis and wheatley not switched yet.
+- **Active on**: evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
+
 ## brave-fullscreen-video-washout
 
 Launches Brave with WaylandWpColorManagerV1 disabled. In fullscreen, native-Wayland Brave hands video to Hyprland through wp_color_management_v1, and Hyprland's conversion washes it out (seen with an SDR BT.709 YouTube stream, output in sRGB); windowed, Chromium converts it itself and it looks right. Without the protocol Chromium also converts fullscreen video, at the cost of HDR passthrough.
