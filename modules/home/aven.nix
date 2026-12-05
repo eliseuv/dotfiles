@@ -65,6 +65,31 @@ in
         Install.WantedBy = [ "default.target" ];
       };
 
+      # Generated from the pinned binary rather than `aven skill install`, whose
+      # copies are unmanaged and fall behind every flake update. The installer
+      # adds the frontmatter that `aven skill` alone does not print, so it is
+      # run against a throwaway home and its Claude copy kept.
+      my.home.agentSkills.aven = pkgs.runCommand "aven-skill" { nativeBuildInputs = [ cfg.package ]; } ''
+        export HOME=$TMPDIR/home XDG_STATE_HOME=$TMPDIR/state XDG_CONFIG_HOME=$TMPDIR/config
+        mkdir -p $HOME/.claude
+        aven skill install --agent claude
+        mkdir $out
+        cp $HOME/.claude/skills/aven/SKILL.md $out/
+      '';
+
+      # Migration: copies left by `aven skill install` block the Claude link and
+      # duplicate the skill in Codex. Only a lone SKILL.md naming the aven
+      # skill is removed. Drop once every host has switched past it.
+      home.activation.removeInstalledAvenSkill = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+        for skillDirectory in "$HOME/.claude/skills/aven" "$HOME/.codex/skills/aven"; do
+          if [[ -d "$skillDirectory" && ! -L "$skillDirectory" && -f "$skillDirectory/SKILL.md" && ! -L "$skillDirectory/SKILL.md" ]] \
+            && [[ "$(ls -A "$skillDirectory")" == SKILL.md ]] \
+            && grep -qx 'name: aven' "$skillDirectory/SKILL.md"; then
+            run rm -r $VERBOSE_ARG "$skillDirectory"
+          fi
+        done
+      '';
+
       # Updates come from the flake input, not aven's own check.
       programs.aven.settings.update.automatic_checks = lib.mkDefault false;
 
