@@ -1,12 +1,17 @@
-# The agent-facing layer on top of aven: the workflow skills and the checker
-# that enforces the conventions (the work-tracking part of
-# core/shell/ai/working-agreement.md). Follows programs.aven.enable so
-# it only exists where aven does.
+# The agent-facing layer on top of aven: the workflow skills, the checker that
+# enforces the conventions (the work-tracking part of
+# core/shell/ai/working-agreement.md) and the extractor that carries out
+# epic plans. Follows programs.aven.enable so it only exists where aven does.
 { config, lib, pkgs, ... }:
 let
   avenLint = pkgs.writers.writePython3Bin "aven-lint" {
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./aven-lint.py);
+
+  # Reuses the linter's parser and checks by loading it from the store.
+  avenExtract = pkgs.writers.writePython3Bin "aven-extract" {
+    flakeIgnore = [ "E501" ];
+  } (builtins.replaceStrings [ "@avenLint@" ] [ "${./aven-lint.py}" ] (builtins.readFile ./aven-extract.py));
 
   skillsDirectory = ./skills;
   workflowSkills = lib.mapAttrs (name: _: skillsDirectory + "/${name}") (
@@ -17,7 +22,7 @@ in
 
   config = lib.mkIf config.programs.aven.enable {
 
-    home.packages = [ avenLint ];
+    home.packages = [ avenLint avenExtract ];
 
     # Imported by learning repos' CLAUDE.md; scaffolded there by the scope skill.
     home.file.".claude/includes/assisted-learning.md".source = ./assisted-learning.md;
@@ -48,6 +53,12 @@ in
           decision = "allow",
           justification = "Read-only structure checker for aven projects.",
           match = ["aven-lint --project demo"],
+        )
+        prefix_rule(
+          pattern = ["aven-extract"],
+          decision = "allow",
+          justification = "Moves ready plan items of a started aven epic into tasks.",
+          match = ["aven-extract --epic T-1"],
         )
         prefix_rule(
           pattern = ["aven", "delete"],

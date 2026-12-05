@@ -345,6 +345,19 @@ def lint(tasks, contexts):
     return errors, warnings
 
 
+def load(global_args, list_args):
+    """Nondeleted tasks, and the context of every structured task and epic.
+    Shared with aven-extract."""
+    tasks = [t for t in run_aven(global_args, *list_args) if not t["deleted"]]
+    # All epics need repo metadata, including epics without a kind.
+    structured = run_aven(global_args, *list_args, "--has-metadata", "kind", missing_field_ok=True)
+    needing_context = {t["id"]: t for t in structured if not t["deleted"]}
+    needing_context.update({t["id"]: t for t in tasks if t["is_epic"]})
+    contexts = {tid: run_aven(global_args, "context", t["ref"], "--json")
+                for tid, t in needing_context.items()}
+    return tasks, contexts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     scope = parser.add_mutually_exclusive_group()
@@ -364,13 +377,7 @@ def main():
     elif args.all_projects:
         list_args.append("--all-projects")
 
-    tasks = [t for t in run_aven(global_args, *list_args) if not t["deleted"]]
-    # All epics need repo metadata, including epics without a kind.
-    structured = run_aven(global_args, *list_args, "--has-metadata", "kind", missing_field_ok=True)
-    needing_context = {t["id"]: t for t in structured if not t["deleted"]}
-    needing_context.update({t["id"]: t for t in tasks if t["is_epic"]})
-    contexts = {tid: run_aven(global_args, "context", t["ref"], "--json")
-                for tid, t in needing_context.items()}
+    tasks, contexts = load(global_args, list_args)
 
     if args.epic:
         epic = run_aven(global_args, "show", args.epic, "--json")

@@ -36,6 +36,7 @@ in
         allow = [
           "Bash(aven:*)"
           "Bash(aven-lint:*)"
+          "Bash(aven-extract:*)"
         ];
         ask = [ "Bash(aven delete:*)" ];
       };
