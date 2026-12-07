@@ -81,9 +81,9 @@ sessions, marks them `remote`, and reopens them through the service socket.
 
 Remote sessions use the host's local aven client, not the encrypted sync-server
 SQLite file. With aven enabled, Home Manager installs the `capture`, `triage`,
-`scope`, and `audit` skills, includes the work-tracking conventions in Codex's
+`scope`, `implement`, `audit` and `human-handoff` skills, includes the work-tracking conventions in Codex's
 global `AGENTS.md`, and allows access to the aven state/configuration directories and
-`~/Documents/ideas`. The existing aven command policy also applies remotely.
+the vault's idea corpus, `~/Documents/notes/Idea`. The existing aven command policy also applies remotely.
 
 A host running the sync server still needs its own client joined to the sync.
 To join Wheatley's empty client to existing data:

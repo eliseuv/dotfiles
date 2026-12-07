@@ -51,12 +51,12 @@ EOF
 
 Omit the description entirely when there is nothing beyond the title.
 
-**Idea.** Append to `~/Documents/ideas/Inbox.md`, newest first under its H1:
+**Idea.** File it in the vault's idea inbox through its tool, which owns the
+entry shape and the date:
 
-```markdown
-## <title>
-- <today, from `date +%F`>
-<description>
+```sh
+python3 "$NOTES_VAULT/vaultmeta/vaultmeta.py" inbox add "<title>" \
+  [--description "<description>"] [--ctx "<context>"]
 ```
 
 ## 4. Report

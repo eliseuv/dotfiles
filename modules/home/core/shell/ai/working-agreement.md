@@ -76,8 +76,9 @@ Skills are shared by every agent, so each lives in one agent-neutral place:
 
 ## Ideas
 
-Ideas — permanent prose with no lifecycle — live as plain markdown in
-`~/Documents/ideas`.
+Ideas — permanent prose with no lifecycle — live as plain markdown in the
+notes vault's idea corpus, `~/Documents/notes/Idea`. New ones enter through
+its `Inbox.md`, written by `vaultmeta inbox add`, never by hand.
 
 <!-- work-tracking: everything below is dropped where aven is not enabled -->
 ## Work tracking with aven

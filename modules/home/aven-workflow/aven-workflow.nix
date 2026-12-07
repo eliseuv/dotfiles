@@ -35,7 +35,7 @@ in
         "${config.home.homeDirectory}/dotfiles"
         "${config.xdg.stateHome}/aven"
         "${config.xdg.configHome}/aven"
-        "${config.home.homeDirectory}/Documents/ideas"
+        "${config.home.homeDirectory}/Documents/notes/Idea"
       ];
 
       # Global exec policy: matching commands run without a prompt and outside
