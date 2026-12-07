@@ -1,16 +1,12 @@
 { config, lib, ... }:
-let
-  skillsDirectory = ./notes-skills;
-  sharedSkills = lib.mapAttrs (name: _: skillsDirectory + "/${name}") (
-    lib.filterAttrs (_: type: type == "directory") (builtins.readDir skillsDirectory)
-  );
-in
 {
 
   config = lib.mkIf config.my.home.notes.enable {
 
-    # NOTES_VAULT is the bootstrap pointer. Skills resolve all other paths with
-    # vaultmeta env so a global default cannot override vault .env.
+    # NOTES_VAULT is the bootstrap pointer. The vault's own skills resolve all
+    # other paths with vaultmeta env so a global default cannot override vault
+    # .env. Work in project and learning repos is tracked in aven, through the
+    # aven-workflow skills.
     home.sessionVariables =
       let
         notesVault = "${config.home.homeDirectory}/Documents/notes";
@@ -21,10 +17,6 @@ in
         PROJECT_REPOS_DIR = "${config.home.homeDirectory}/Projects/project";
         LEARNING_REPOS_DIR = "${config.home.homeDirectory}/Projects/learning";
       };
-
-    # Personal skills that operate on graduated learning/project repos (outside
-    # the vault). Vault-specific skills remain local to the vault.
-    my.home.agentSkills = sharedSkills;
 
   };
 

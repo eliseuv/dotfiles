@@ -13,7 +13,7 @@
         default = true;
       };
 
-    notes.enable = lib.mkEnableOption "the notes vault environment and its agent skills";
+    notes.enable = lib.mkEnableOption "the notes vault environment";
 
     aven.enable = lib.mkEnableOption "the aven task manager (evf only)";
 
