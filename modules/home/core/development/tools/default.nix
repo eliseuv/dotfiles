@@ -35,6 +35,9 @@ in
       # Formatter
       prettierd
 
+      # HTTP API client
+      posting
+
       # Reverse engineering
       ghidra-bin
 
