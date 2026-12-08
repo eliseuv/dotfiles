@@ -153,7 +153,8 @@ aven-lint --epic <ref>
 ```
 
 Resolve substantive gaps rather than filling placeholders. Leave a note on the
-project epic beginning `Handoff:`, naming the current POC and checkpoint (or
+project epic beginning `Handoff:`, in the `handoff` skill's format, naming the
+current POC and checkpoint (or
 unit) — for a proposed epic, the first ready plan item — and an executable next
 action; the latest such note is the handoff. Present the acceptance
 scenario, first slice, boundaries, decisive choices and open questions, and get

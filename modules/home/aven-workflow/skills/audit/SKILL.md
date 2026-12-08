@@ -89,7 +89,8 @@ canceled with a note saying where it went.
 aven-lint --epic <ref>
 ```
 
-Rewrite the handoff as a new `Handoff:` note on the project epic: the current
+Rewrite the handoff as a new `Handoff:` note on the project epic, in the
+`handoff` skill's format: the current
 POC and checkpoint (or unit) and an executable next action. Update the README
 only for capabilities you confirmed. Report findings recorded, entries drained,
 and anything left for the user to decide — then ask whether that covers it.

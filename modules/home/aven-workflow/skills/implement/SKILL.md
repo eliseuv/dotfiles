@@ -104,8 +104,9 @@ README change, one commit per checkpoint. Update `README.md` only for
 behaviour that is now delivered and verified; never restate scope or plan.
 Never commit through failing checks.
 
-Leave a new note on the epic beginning `Handoff:` — the current POC and
-checkpoint, what is blocked, and one executable next action. Report what was
+Leave a new note on the epic beginning `Handoff:`, in the `handoff` skill's
+format — the current POC and checkpoint, what is blocked, and one executable
+next action. Report what was
 delivered, the evidence, what extraction made ready, and anything left for
 the user; if that includes steps only they can do, offer a `human-handoff`
 in one line.
