@@ -108,7 +108,8 @@ structure.
 | Open question | task `kind=question` that blocks what it gates (`dep add`) |
 | Manual steps (what only the user can do: secrets, deploys, browser logins, hardware) | task `kind=manual`, `status=todo`, in the project the work belongs to; never holds a secret value. Blocks the checkpoint it gates and is `related` to other work it finishes |
 | Evidence | note beginning `Evidence:`, appended before a checkpoint or POC goes `done` |
-| Handoff (between agent sessions) | the latest note beginning `Handoff:` on the project epic — `aven context` shows it |
+| Handoff (between agent sessions) | the latest note beginning `Handoff:` on the project epic — `aven context` shows it. Four lines: `Handoff:` the goal, `Stopped at:` the observed state, `Next:` one executable action, `Open:` if any. Written by the `handoff` skill (and at the end of `implement`, `scope` and `audit`), read by `resume` |
+| Handoff for a repo with no epic | one task `kind=handoff repo=<absolute-path>` per repo, holding the handoff as its description; `triage` moves it onto an epic once one exists |
 | Goal spanning projects | task `kind=goal` in the project it mainly serves; its members are `aven related add <goal> <task>` links, which may cross projects. It is not an epic, so members stay in their own project epic |
 
 POC and checkpoint IDs are local to their epic; unit IDs to their epic and

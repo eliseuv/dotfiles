@@ -15,6 +15,9 @@ aven list --ready            # the next unit(s)
 aven context <unit-ref>      # its Theory, Build, Milestone, Checkpoint and progress notes
 ```
 
+When continuing earlier work, the `resume` skill reads the epic's latest
+`Handoff:` note and checks it against what changed since.
+
 The current unit is the one `active`, else the first ready `kind=unit` task.
 Its notes are where I left off. Do not walk the whole curriculum to orient.
 
@@ -43,6 +46,8 @@ The curriculum in aven is the explicit exception, below. Everything else is mine
 - **Extracting the next unit**: when a unit goes `done`, run
   `aven-extract --epic <ref>` to turn every unit now ready into a task. That
   is carrying out the plan, not changing it.
+- **The handoff**: when I stop mid-work, a `Handoff:` note on the epic
+  through the `handoff` skill — the goal, where we stopped, the next step.
 
 Do not add, cut, split or reorder units, and do not move or cancel my inbox
 entries — those are `/triage` and `/audit` passes, done with me present. If
