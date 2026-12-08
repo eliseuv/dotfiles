@@ -1,6 +1,6 @@
 ---
 name: human-handoff
-description: File the steps only the user can do - adding secrets, deploying or switching hosts, logging in through a browser, touching hardware, approving anything outside the agent's reach - as a kind=manual aven task with exact, verified, ordered instructions. Use when the user asks for a handoff, a checklist, instructions or a task for their remaining steps, and to offer one in a single line whenever finished work still depends on such steps.
+description: File the steps only the user can do - adding secrets, deploying or switching hosts, logging in through a browser, touching hardware, approving anything outside the agent's reach - as a kind=manual aven task with exact, verified, ordered instructions. Use when the user asks for a handoff of the steps left to them, a checklist, instructions or a task for their remaining steps, and to offer one in a single line whenever finished work still depends on such steps. Not for recording where a session stopped: that is handoff.
 ---
 
 # human-handoff

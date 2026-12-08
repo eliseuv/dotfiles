@@ -43,6 +43,11 @@ real trade-offs on each option. **Apply each answer immediately** — the answer
 | Not worth doing | `--status canceled` and a one-line note saying why |
 | Names two projects | Handle each destination before closing the entry |
 
+Session handoffs for repos without an epic wait in fallback tasks
+(`aven list -A --metadata kind=handoff`), outside the inbox. Survey them too:
+when an epic now carries that `repo=`, write the task's content as a
+`Handoff:` note on the epic and close the task with a note naming it.
+
 Things the user wrote from inside a repo arrive here as that project's inbox.
 They are directions, not suggestions: they outrank your own agenda for the
 project, and a line that contradicts settled scope is a scope conversation to
