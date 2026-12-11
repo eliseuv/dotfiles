@@ -48,6 +48,8 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
+        # tailscaled can be active while its backend is still in NoState.
+        ExecStartPre = "${tailscale} wait --timeout=60s";
         ExecStart = "${tailscale} serve --bg --https=${toString jellyfinTailnetPort} http://127.0.0.1:${toString config.homelab.services.jellyfin.port}";
         ExecStop = "${tailscale} serve --https=${toString jellyfinTailnetPort} off";
       };
