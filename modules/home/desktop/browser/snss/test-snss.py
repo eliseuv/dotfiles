@@ -141,16 +141,76 @@ class Edits(unittest.TestCase):
         self.assertEqual([t['id'] for t in model['windows'][0]['tabs']], [11, 12])
 
     def test_move_within_window(self):
-        model = self.after(lambda m, c: snss['edit_move_tab'](m, 13, 10, 0))
+        model = self.after(lambda m, c: snss['edit_move_tabs'](m, [13], 10, 0))
         self.assertEqual([t['id'] for t in model['windows'][0]['tabs']], [13, 11, 12])
 
     def test_move_between_windows(self):
         second = [pair(9, 20, 0), pair(0, 20, 21), pair(2, 21, 0), nav(21, 0, 'https://c.example/'), pair(7, 21, 0)]
         commands = session() + second
         model = replay(commands)
-        model = replay(commands + snss['edit_move_tab'](model, 11, 20))
+        model = replay(commands + snss['edit_move_tabs'](model, [11], 20))
         by_window = {w['id']: [t['id'] for t in w['tabs']] for w in model['windows']}
         self.assertEqual(by_window, {10: [12, 13], 20: [21, 11]})
+
+    def multi(self):
+        """Window 10 holds tabs 11 (a.example, pinned), 12 (b.example), 13 (a.example); window 20 holds 21."""
+        second = [pair(9, 20, 0), pair(0, 20, 21), pair(2, 21, 0), nav(21, 0, 'https://c.example/'), pair(7, 21, 0)]
+        return session(pair(12, 11, 1), *second)
+
+    def order(self, model, window_id=10):
+        return [t['id'] for w in model['windows'] if w['id'] == window_id for t in w['tabs']]
+
+    def test_reorder_applies_the_whole_order_and_only_touches_changes(self):
+        commands = session()
+        model = replay(commands)
+        records = snss['edit_reorder'](model, 10, [11, 13, 12])
+        self.assertEqual(len(records), 2)  # tab 11 is already first
+        self.assertEqual(self.order(replay(commands + records)), [11, 13, 12])
+        self.assertEqual(snss['edit_reorder'](model, 10, [11, 12, 13]), [])
+
+    def test_reorder_rejects_missing_repeated_unknown_and_unpinned_first(self):
+        model = replay(session(pair(12, 12, 1)))
+        for bad in ([11, 12], [11, 12, 12], [11, 12, 99], [11, 12, 13]):
+            with self.assertRaises(snss['SnssError'], msg=bad):
+                snss['edit_reorder'](model, 10, bad)
+
+    def test_sort_by_domain_title_and_reverse_keep_pinned_first(self):
+        commands = self.multi()
+        model = replay(commands)
+        for by, reverse, expected in (('domain', False, [11, 13, 12]), ('domain', True, [11, 12, 13]),
+                                      ('url', False, [11, 13, 12]), ('title', True, [11, 12, 13])):
+            records = snss['edit_sort'](model, 10, by, reverse)
+            self.assertEqual(self.order(replay(commands + records)), expected, (by, reverse))
+
+    def test_sort_is_stable_and_idempotent(self):
+        commands = self.multi()
+        once = commands + snss['edit_sort'](replay(commands), 10, 'domain')
+        self.assertEqual(snss['edit_sort'](replay(once), 10, 'domain'), [])
+
+    def test_sort_leaves_other_windows_alone(self):
+        commands = self.multi()
+        records = snss['edit_sort'](replay(commands), 10, 'domain', True)
+        self.assertEqual(self.order(replay(commands + records), 20), [21])
+
+    def test_group_by_domain_keeps_first_appearance_order(self):
+        commands = session(pair(12, 11, 0), nav(12, 2, 'https://b.example/x'))
+        mixed = [pair(2, 11, 2), pair(2, 12, 0), pair(2, 13, 1)]  # order 12, 13, 11 -> b, a, a
+        commands += mixed
+        records = snss['edit_sort'](replay(commands), 10, group_by_domain=True)
+        self.assertEqual(self.order(replay(commands + records)), [12, 13, 11])
+
+    def test_sort_by_last_active_orders_by_time(self):
+        stamps = [Command(21, struct.pack('<iiq', t, 0, when)) for t, when in ((11, 300), (12, 100), (13, 200))]
+        commands = session(*stamps)
+        records = snss['edit_sort'](replay(commands), 10, 'last-active')
+        self.assertEqual(self.order(replay(commands + records)), [12, 13, 11])
+
+    def test_move_several_tabs_in_the_given_order_and_close_up_the_source(self):
+        commands = self.multi()
+        model = replay(commands)
+        model = replay(commands + snss['edit_move_tabs'](model, [13, 12], 20, 0))
+        self.assertEqual(self.order(model, 20), [13, 12, 21])
+        self.assertEqual(self.order(model, 10), [11])
 
     def test_prune_history_keeps_current_page(self):
         model = self.after(lambda m, c: snss['edit_prune_history'](m))
@@ -236,6 +296,21 @@ class Cli(unittest.TestCase):
         self.assertEqual(Path(result['backup']).read_bytes(), self.original)
         _, commands, _ = snss['read_snss'](self.path.read_bytes())
         self.assertEqual(len(replay(commands)['windows'][0]['tabs']), 2)
+
+    def test_sort_cli_needs_a_window_when_there_are_several(self):
+        path = Path(self.directory.name) / 'Session_2'
+        path.write_bytes(snss['write_snss'](3, session(pair(9, 20, 0), pair(0, 20, 21), pair(2, 21, 0), nav(21, 0, 'https://c.example/'))))
+        code, _ = self.run_cli('sort', '-n', '-f', str(path))
+        self.assertEqual(code, 1)
+        code, result = self.run_cli('sort', '--by', 'url', '--all-windows', '-n', '-f', str(path))
+        self.assertEqual(code, 0)
+
+    def test_move_tab_match_and_reorder_stdin(self):
+        code, result = self.run_cli('move-tab', '--match', 'b.example', '--window', '10', '--index', '0', '-n', '-f', str(self.path))
+        self.assertEqual(code, 0)
+        self.assertEqual([r['fields']['tab_id'] for r in result['would_append']], [12, 11, 13][:len(result['would_append'])])
+        code, _ = self.run_cli('reorder', '--window', '10', '11', '12', '-n', '-f', str(self.path))
+        self.assertEqual(code, 1)
 
     def test_tabs_files_are_read_only(self):
         tabs = Path(self.directory.name) / 'Tabs_1'

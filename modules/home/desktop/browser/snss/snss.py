@@ -28,6 +28,7 @@ import struct
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 MAGIC = b"SNSS"
 VERSIONS = (1, 3)
@@ -453,21 +454,88 @@ def edit_pin(session, tab_id, pinned):
     return [pair(PINNED, tab_id, int(pinned))]
 
 
-def edit_move_tab(session, tab_id, window_id, index=None):
-    source, tab = find_tab(session, tab_id)
+def index_records(window, order):
+    """TAB_INDEX records for the tabs whose position in `order` differs from now."""
+    current = {t["id"]: t["index"] for t in window["tabs"]}
+    return [pair(TAB_INDEX, tab_id, position) for position, tab_id in enumerate(order)
+            if current.get(tab_id) != position]
+
+
+def edit_reorder(session, window_id, order):
+    """Set a window's whole tab order. `order` must name every tab exactly once,
+    pinned tabs first (Chromium keeps them as a leading block)."""
+    window = find_window(session, window_id)
+    ids = [t["id"] for t in window["tabs"]]
+    if sorted(order) != sorted(ids):
+        missing, extra = set(ids) - set(order), set(order) - set(ids)
+        duplicates = sorted({i for i in order if order.count(i) > 1})
+        raise SnssError(f"order must list every tab of window {window_id} exactly once "
+                        f"(missing {sorted(missing)}, unknown {sorted(extra)}, repeated {duplicates})")
+    pinned = {t["id"] for t in window["tabs"] if t["pinned"]}
+    flags = [i in pinned for i in order]
+    if flags != sorted(flags, reverse=True):
+        raise SnssError("pinned tabs must come before unpinned ones")
+    return index_records(window, order)
+
+
+def host(url):
+    name = urlsplit(url or "").hostname or ""
+    return name[4:] if name.startswith("www.") else name
+
+
+SORT_KEYS = {
+    "index": lambda t: t["index"] if t["index"] is not None else float("inf"),
+    "url": lambda t: (t["current"] or {}).get("url") or "",
+    "title": lambda t: ((t["current"] or {}).get("title") or "").casefold(),
+    "domain": lambda t: (host((t["current"] or {}).get("url")), (t["current"] or {}).get("url") or ""),
+    "last-active": lambda t: t["last_active"] or "",
+}
+
+
+def sorted_order(window, by, reverse=False, group_by_domain=False):
+    """Pinned and unpinned tabs are ordered separately so pinned ones stay first."""
+    order = []
+    for block in ([t for t in window["tabs"] if t["pinned"]], [t for t in window["tabs"] if not t["pinned"]]):
+        block = sorted(block, key=SORT_KEYS["index"])  # stable base: ties keep today's order
+        if group_by_domain:
+            first = {}
+            for tab in block:
+                first.setdefault(host((tab["current"] or {}).get("url")), len(first))
+            block = sorted(block, key=lambda t: first[host((t["current"] or {}).get("url"))])
+        else:
+            block = sorted(block, key=SORT_KEYS[by], reverse=reverse)
+        order += [t["id"] for t in block]
+    return order
+
+
+def edit_sort(session, window_id, by="domain", reverse=False, group_by_domain=False):
+    window = find_window(session, window_id)
+    return index_records(window, sorted_order(window, by, reverse, group_by_domain))
+
+
+def edit_move_tabs(session, tab_ids, window_id, index=None):
+    """Move tabs to a window (in the order given), at `index` or at the end.
+    Source windows are closed up; one call is one consistent edit."""
     target = find_window(session, window_id)
+    moving = list(dict.fromkeys(tab_ids))
+    sources = {}
+    for tab_id in moving:
+        source, _ = find_tab(session, tab_id)
+        sources[source["id"]] = source
     out = []
-    if source["id"] != target["id"]:
-        out.append(pair(TAB_WINDOW, target["id"], tab_id))
-        for position, other in enumerate(t for t in source["tabs"] if t["id"] != tab_id):
-            if other["index"] != position:
-                out.append(pair(TAB_INDEX, other["id"], position))
-    order = [t["id"] for t in target["tabs"] if t["id"] != tab_id]
-    order.insert(len(order) if index is None else max(0, min(index, len(order))), tab_id)
+    for tab_id in moving:
+        if find_tab(session, tab_id)[0]["id"] != target["id"]:
+            out.append(pair(TAB_WINDOW, target["id"], tab_id))
+    for source in sources.values():
+        if source["id"] != target["id"]:
+            out += index_records(source, [t["id"] for t in source["tabs"] if t["id"] not in moving])
+    rest = [t["id"] for t in target["tabs"] if t["id"] not in moving]
+    at = len(rest) if index is None else max(0, min(index, len(rest)))
+    # Only tabs that are not already in the target are new to its index map.
     current = {t["id"]: t["index"] for t in target["tabs"]}
-    for position, other_id in enumerate(order):
-        if current.get(other_id) != position:
-            out.append(pair(TAB_INDEX, other_id, position))
+    for position, tab_id in enumerate(rest[:at] + moving + rest[at:]):
+        if current.get(tab_id) != position:
+            out.append(pair(TAB_INDEX, tab_id, position))
     return out
 
 
@@ -657,7 +725,24 @@ def run(args):
     elif command in ("pin", "unpin"):
         appended = edit_pin(session, args.tab_id, command == "pin")
     elif command == "move-tab":
-        appended = edit_move_tab(session, args.tab_id, args.window, args.index)
+        ids = list(args.tab_ids)
+        if args.match:
+            needle = args.match.lower()
+            ids += [t["id"] for w in windows for t in w["tabs"]
+                    if t["current"] and matches(needle, t["current"]) and t["id"] not in ids]
+        if not ids:
+            raise SnssError("no tabs to move: give tab ids or --match")
+        appended = edit_move_tabs(session, ids, args.window, args.index)
+    elif command == "reorder":
+        ids = args.tab_ids
+        if ids == [-1]:
+            ids = [int(word) for word in sys.stdin.read().split()]
+        appended = edit_reorder(session, args.window, ids)
+    elif command == "sort":
+        if args.window is None and not args.all_windows and len(windows) != 1:
+            raise SnssError("several windows: give --window <id> or --all-windows")
+        targets = windows if args.all_windows or args.window is None else [find_window(session, args.window)]
+        appended = [r for w in targets for r in edit_sort(session, w["id"], args.by, args.reverse, args.group_by_domain)]
     elif command == "dedupe":
         appended = edit_dedupe(session)
     elif command == "prune-history":
@@ -695,10 +780,20 @@ def parser():
     w.add_argument("window_id", type=int)
     for name in ("pin", "unpin"):
         sub.add_parser(name, parents=[editing]).add_argument("tab_id", type=int)
-    m = sub.add_parser("move-tab", parents=[editing])
-    m.add_argument("tab_id", type=int)
+    m = sub.add_parser("move-tab", parents=[editing], help="move tabs (ids and/or --match) to a window")
+    m.add_argument("tab_ids", type=int, nargs="*")
+    m.add_argument("--match", help="also move every tab whose current URL or title contains this")
     m.add_argument("--window", type=int, required=True)
     m.add_argument("--index", type=int)
+    r = sub.add_parser("reorder", parents=[editing], help="set a window's full tab order from ids ('-' reads stdin)")
+    r.add_argument("--window", type=int, required=True)
+    r.add_argument("tab_ids", nargs="+", type=lambda v: -1 if v == "-" else int(v))
+    o = sub.add_parser("sort", parents=[editing], help="sort a window's tabs; pinned tabs stay first")
+    o.add_argument("--window", type=int, help="window id (required unless --all-windows)")
+    o.add_argument("--all-windows", action="store_true", help="sort every window separately")
+    o.add_argument("--by", choices=sorted(SORT_KEYS), default="domain")
+    o.add_argument("--reverse", action="store_true")
+    o.add_argument("--group-by-domain", action="store_true", help="keep domains together in order of first appearance")
     sub.add_parser("dedupe", parents=[editing], help="close tabs with a repeated current URL")
     p = sub.add_parser("prune-history", parents=[editing], help="keep only each tab's current page")
     p.add_argument("--tab", type=int)

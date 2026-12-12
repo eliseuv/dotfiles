@@ -37,9 +37,26 @@ snss dump --raw                     # every record with its id, for debugging
 ## Editing
 
 Edits: `close-tab <id>...`, `close-window <id>`, `pin <id>`, `unpin <id>`,
-`move-tab <id> --window <w> [--index n]`, `dedupe` (close tabs repeating a
-URL, pinned first), `prune-history [--tab id]` (keep only the current page),
-`add-tab <url> [--window w] [--title t] [--pinned]`.
+`dedupe` (close tabs repeating a URL, pinned first), `prune-history [--tab id]`
+(keep only the current page), `add-tab <url> [--window w] [--title t] [--pinned]`,
+and for ordering:
+
+- `sort --window <w> --by domain|url|title|last-active [--reverse] [--group-by-domain]`
+  sorts one window's tabs in a single edit (`--all-windows` sorts each window
+  separately; with several windows one of the two is required). Pinned tabs
+  stay first and are sorted among themselves. `--group-by-domain` keeps each
+  domain together in order of first appearance instead of alphabetical.
+- `reorder --window <w> <id>...` sets the full order from a list of ids (`-`
+  reads them from stdin). Use it for any order `sort` cannot express, such as
+  grouping by topic: work the order out from `snss urls --text`, then apply it
+  once. It must name every tab of the window exactly once, pinned first, or it
+  is refused.
+- `move-tab <id>... [--match <text>] --window <w> [--index n]` moves several
+  tabs at once, in the order given.
+
+Never move or sort tabs one at a time in a loop: each edit is a full
+read/preview/write cycle, and `sort`/`reorder` do the same job in one. Sorting
+is within a window; tabs do not change window unless `move-tab` is used.
 
 Follow this order every time:
 
