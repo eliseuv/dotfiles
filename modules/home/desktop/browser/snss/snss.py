@@ -207,10 +207,10 @@ def decode_navigation(payload):
 def encode_navigation(tab_id, index, url, title="", tail=b"\0" * 36):
     """Build an UpdateTabNavigation payload with an empty page state, which
     Chromium rebuilds from the URL when restoring."""
-    body = (struct.pack("<ii", tab_id, index) + pack_string(url) + pack_string16(title)
-            + pack_string(b"") + struct.pack("<ii", TYPED_TRANSITION, 0)
-            + pack_string(b"") + struct.pack("<i", 0) + pack_string(url)
-            + struct.pack("<iq", 0, now_webkit()) + pack_string16("") + struct.pack("<i", 0) + tail)
+    body = b"".join([
+        struct.pack("<ii", tab_id, index), pack_string(url), pack_string16(title), pack_string(b""),
+        struct.pack("<ii", TYPED_TRANSITION, 0), pack_string(b""), struct.pack("<i", 0), pack_string(url),
+        struct.pack("<iq", 0, now_webkit()), pack_string16(""), struct.pack("<i", 0), tail])
     return pickle(body)
 
 
