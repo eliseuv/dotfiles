@@ -22,6 +22,7 @@ This repository contains my personal NixOS and Home Manager configuration, manag
 - **Agent instructions**: the shared working agreement deploys to Claude and Codex for `evf` only
 - **Flake updates**: click the Waybar update widget to review pending inputs, check now, or open the upgrade terminal
 - **Helper Tools**: `nh`, `just`
+- **Browser sessions**: `snss` reads and safely edits Brave's open tabs and windows; the `snss` agent skill drives it
 - **Codex Remote Control**: private service socket and [app pairing helper](docs/codex-remote-control.md)
 - **Homelab Dashboard**: Wheatley's dashboard wakes, powers off, restarts, switches and opens terminals on the other hosts ([svcctl](docs/svcctl.md))
 - **Other Inputs**: `spicetify-nix`, `yt-x`, `catppuccin`, `nix-minecraft`

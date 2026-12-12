@@ -5,6 +5,12 @@
   pkgs,
   ...
 }:
+let
+  # Reads and edits Brave's session files; agents use it through the snss skill.
+  snss = pkgs.writers.writePython3Bin "snss" {
+    flakeIgnore = [ "E501" ];
+  } (builtins.readFile ./snss/snss.py);
+in
 {
 
   config = lib.mkIf config.my.desktop.enable {
@@ -22,7 +28,10 @@
           brave
       )
       (import ./_wheatley-dashboard.nix { inherit pkgs; })
+      snss
     ];
+
+    my.home.agentSkills.snss = ./snss/skills/snss;
 
     programs.chromium = {
       enable = true;
