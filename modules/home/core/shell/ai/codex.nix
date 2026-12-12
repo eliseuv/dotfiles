@@ -1,17 +1,19 @@
-{ lib, pkgs, pkgs-master, ... }:
+{
+  pkgs,
+  pkgs-master,
+  ...
+}:
 let
-  # Escape hatch for a release newer than nixpkgs-master. Fill in the version
-  # with lib.fakeHash for both hashes, build, and copy each "got:" hash from
-  # the mismatch errors (src first, then cargoDeps). Set back to null once
-  # nixpkgs-master catches up, or this pin silently holds you back.
+  # Drop the override once nixpkgs-master carries this release or newer.
+  # Keep the source revision and client/helper build stamps on the same commit.
   # Releases that bump the rusty_v8 crate also need the librusty_v8 arg
   # overridden; see pkgs/by-name/co/codex/librusty_v8.nix in nixpkgs.
-  versionOverride = null;
-  # versionOverride = {
-  #   version = "0.0.0";
-  #   srcHash = lib.fakeHash;
-  #   cargoHash = lib.fakeHash;
-  # };
+  versionOverride = {
+    version = "0.177.3";
+    buildCommit = "58a34cdec07973026e933ce8ee6d436df11d22b9";
+    srcHash = "sha256-+F6+o65JDjYEDPFZ0GNbDdnQuarpK1mVULhpjVS+3P0=";
+    cargoHash = "sha256-VhI0Y14sF+WoMW8TF6tJe1/Km1qcJ0P582tU1Z3zsqs=";
+  };
 in
 {
 
@@ -28,17 +30,10 @@ in
       else
         pkgs-master.codex.overrideAttrs (
           finalAttrs: prevAttrs: {
-            inherit (versionOverride) version;
+            inherit (versionOverride) version buildCommit cargoHash;
             src = prevAttrs.src.override {
-              tag = "rust-v${finalAttrs.version}";
+              rev = finalAttrs.buildCommit;
               hash = versionOverride.srcHash;
-            };
-            # buildRustPackage reads cargoHash from its original args, not
-            # finalAttrs, so overriding cargoHash alone would keep the old
-            # vendored deps; cargoDeps has to be rebuilt explicitly
-            cargoDeps = pkgs-master.rustPlatform.fetchCargoVendor {
-              inherit (finalAttrs) pname version src sourceRoot;
-              hash = versionOverride.cargoHash;
             };
           }
         );
