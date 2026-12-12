@@ -39,6 +39,17 @@ Disables broot's Nushell integration, so Nushell has no `br`. The launcher of br
 - **Status** (2026-11-29): Seen on GLaDOS with Nushell 0.117.0 and broot 1.61.0. nixpkgs master also has broot 1.61.0.
 - **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
 
+## codex-astra-6-3
+
+Pins Codex CLI to 0.177.3 while nixpkgs-master supplies a version older than 0.177.1, the minimum for GPT-6.3 Astra with ChatGPT sign-in.
+
+- **Module**: [`modules/home/patches/codex-astra-6-3.nix`](modules/home/patches/codex-astra-6-3.nix)
+- **Upstream**: none known
+- **Remove when**: The locked nixpkgs-master provides Codex CLI 0.177.1 or later. The override stops applying automatically at that version.
+- **Added**: 2026-12-12
+- **Status** (2026-12-12): The locked nixpkgs-master provides Codex CLI 0.175.0.
+- **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
+
 ## hyprpaper-wait-for-hyprland
 
 Delays hyprpaper.service until Hyprland answers IPC. Started as soon as WAYLAND_DISPLAY is set, hyprpaper found its outputs but never rendered the wallpaper on them until the service was restarted (seen on GLaDOS).
