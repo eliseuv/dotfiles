@@ -389,6 +389,13 @@ opens those changes with package search and change filters. In **Compare**,
 choose **From** and **To** to compare any two kept generations. Comparisons
 require the updated host-report on remote hosts.
 
+**System test** builds the host’s current checkout, including tracked edits,
+and activates NixOS without changing the boot default. After activation it
+switches every user’s Home Manager. **Home changes persist after reboot.**
+The test skips pulling, committing, tagging and pushing. It can restart live
+services. Deploy the updated configuration on Wheatley and the target host
+before using this button.
+
 **System + home** uses the existing dashboard login and rebases local commits onto
 master before building, activating, and switching Home Manager. Uncommitted
 changes to tracked files are first committed as a `wip:` commit. The service
@@ -409,7 +416,7 @@ at and, when one fails, the stage and reason. `just system-switch`,
 `system-boot` and `system-test` refuse to run while a dashboard switch is in
 progress. **Home only** does the same pull, then switches every user's
 Home Manager on that host, leaving the system as it is; it tags nothing, and
-neither switch starts while the other runs. Recent switch
+all three actions share the same checkout and run one at a time. Recent switch
 output shows the latest 300 journal lines from the current boot, capped at
 256 KiB; it refreshes while expanded during a switch. Unlike host status, it
 needs the dashboard login. Remote output requires the updated remote-control

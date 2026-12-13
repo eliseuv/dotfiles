@@ -517,7 +517,7 @@
       const switchReason = [switchDetail.stage, switchDetail.message].filter(Boolean).join(": ");
       const succeeded = switchState === "idle" && switchDetail.result === "success";
       const finished = switchDetail.finished_at ? new Date(switchDetail.finished_at * 1000).toLocaleString() : "";
-      // Both switches share one state; a status from before the units
+      // All switch actions share one state; a status from before the units
       // recorded their kind is the full switch's.
       const homeRun = switchDetail.kind === "home";
       const tailscaleState = kinds.tailscale ? tailscaleStates[name] || "unknown" : "";
@@ -574,7 +574,8 @@
           : (words[state] || state) + ping;
       const switching = bar.querySelector(".svcctl-switch-status");
       switching.hidden = !succeeded && switchState !== "switching" && switchState !== "failed";
-      const update = homeRun ? "Home update" : "System + home update";
+      const update = switchDetail.kind === "test" ? "System test + home" :
+        homeRun ? "Home update" : "System + home update";
       switching.title = [finished, switchReason].filter(Boolean).join(" · ");
       if (succeeded) {
         const push = switchDetail.push === "failed" ? " · push failed" : switchDetail.push === "success" ? " · pushed" : "";

@@ -1,7 +1,7 @@
 // A host page: the host's generations, what changed between them and whether
 // it runs what master builds, from svcctl's host_pages.py (hosts.nix). The switch buttons
 // and their state are svcctl's, the same as on the host's dashboard tile
-// (controls.js). The full and home-only switches share one state there.
+// (controls.js). All three actions share one state there.
 (() => {
   const host = new URLSearchParams(location.search).get("host") || "";
   const repo = document.body.dataset.repo;
@@ -168,6 +168,16 @@
       confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch? On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
     },
+    test: {
+      id: "system-test",
+      action: "system-test",
+      unit: "dotfiles-system-test",
+      label: "System test",
+      noun: "system test",
+      confirm: (tile) =>
+        `Test the current checkout on ${tile}, including tracked edits, and switch every user's Home Manager? The boot default stays unchanged. Home changes persist after reboot. No pull, commit or push.`,
+      title: "Temporarily activate local NixOS changes and switch every user’s Home Manager",
+    },
     home: {
       id: "home-switch",
       action: "home-switch",
@@ -261,7 +271,7 @@
     const end = live ? Date.now() / 1000 : finished_at;
     document.getElementById("duration").textContent = started_at && end
       ? `${live ? "Elapsed" : "Duration"} ${duration(Math.max(0, end - started_at))}` : "";
-    const steps = [["pull", "Sync"]];
+    const steps = runKind() === "test" ? [["build", "Build"], ["test", "Test"]] : [["pull", "Sync"]];
     if (runKind() === "system") steps.push(["build", "Build"], ["record", "Record"], ["activate", "Activate"]);
     steps.push(["home", "Home"]);
     if (stage === "home-others") steps.push(["home-others", "Other users"]);
@@ -283,6 +293,7 @@
     build: "building the system",
     record: "recording the commit",
     activate: "activating the system",
+    test: "activating the test configuration",
     home: "switching Home Manager",
     "home-others": "switching the other users' homes",
   };
@@ -290,7 +301,7 @@
   const renderActivity = (state) => {
     const detail = switchDetail || {};
     const stage = stageLabels[detail.stage] || detail.stage;
-    const label = runKind() === "home" ? "Home update" : "System + home update";
+    const label = { system: "System + home update", home: "Home update", test: "System test + home" }[runKind()];
     let outcome = "unknown";
     let heading = "Update status unavailable";
     let reason = "Refresh to check the host before trying again.";
@@ -315,6 +326,7 @@
       outcome = "success";
       heading = `${label} succeeded`;
       reason = detail.tag ? `Generation tagged ${detail.tag}.` : "";
+      if (runKind() === "test") reason = "Boot default unchanged. Home Manager changes persist after reboot.";
       if (detail.push === "success") reason += detail.tag
         ? " Pushed to origin." : "Master pushed to origin without a generation tag.";
       if (detail.push === "failed") {
@@ -353,8 +365,7 @@
     const current = runKind();
     for (const [kind, spec] of Object.entries(switchKinds)) {
       const button = document.getElementById(spec.id);
-      // Only the button of the run the state is about shows it; both wait
-      // while either runs, as they share the checkout.
+      // Only the active action shows progress. All three share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
       button.disabled = pushingConfig || !!requestingSwitch || !["idle", "failed"].includes(state);
