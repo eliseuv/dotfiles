@@ -13,6 +13,9 @@
   // The kind last started from this page, until the host's status says.
   let requestedKind = null;
   let switchError = null;
+  let configReport = null;
+  let checkingConfig = false;
+  let pushingConfig = false;
   let comparison = null;
   let comparisonRequest = 0;
   let logLoading = false;
@@ -102,7 +105,10 @@
         render();
         document.getElementById("load-status").textContent = data.refreshing
           ? "Refreshing…" : data.report ? `${data.error ? "Cached report" : "Reported"} ${ago(data.fetched_at)}` : "No report yet";
-        if (first && data.switch) pollSwitch();
+        if (first && data.switch) {
+          pollSwitch();
+          checkConfig();
+        }
         if (first && location.hash === "#processes") processes.show(data.tile);
       })
       .catch((status) => {
@@ -133,6 +139,7 @@
         // at the next background refresh.
         if (switchState === "switching" && next !== "switching") {
           load(true);
+          checkConfig();
           if (document.getElementById("switch-output").open) loadLog();
         }
         switchState = next;
@@ -178,7 +185,7 @@
   const runKind = () => switchKinds[switchDetail?.kind] ? switchDetail.kind : requestedKind || "system";
 
   const doSwitch = async (kind) => {
-    if (requestingSwitch || !["idle", "failed"].includes(switchState)) return;
+    if (pushingConfig || requestingSwitch || !["idle", "failed"].includes(switchState)) return;
     if (!confirm(switchKinds[kind].confirm(data.tile))) return;
     requestingSwitch = kind;
     switchError = null;
@@ -350,16 +357,104 @@
       // while either runs, as they share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
-      button.disabled = !!requestingSwitch || !["idle", "failed"].includes(state);
+      button.disabled = pushingConfig || !!requestingSwitch || !["idle", "failed"].includes(state);
       button.textContent = requestingSwitch === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
       button.title =
         own === "failed"
           ? `The last ${spec.noun} failed; see journalctl -u ${spec.unit} on the host. Click to retry.`
           : spec.title;
     }
+    configControls();
     renderActivity(state);
     scheduleLog();
   };
+
+  const checkButton = document.getElementById("check-config");
+  const pushButton = document.getElementById("push-config");
+  const configStatus = document.getElementById("config-status");
+  const configSummary = document.getElementById("config-summary");
+  const pushResult = document.getElementById("push-result");
+  const configUrl = () => `/api/svc/config/${encodeURIComponent(data.tile)}`;
+
+  const countLabel = (count, label) => `${count} ${label}${count === 1 ? "" : "s"}`;
+
+  const configControls = () => {
+    document.getElementById("config-panel").hidden = !data.switch;
+    checkButton.disabled = checkingConfig || pushingConfig;
+    pushButton.disabled = checkButton.disabled || !configReport || !!configReport.blocked ||
+      !!requestingSwitch || !["idle", "failed"].includes(switchState);
+    pushButton.textContent = pushingConfig ? "Pushing…" : "Push config";
+  };
+
+  const checkConfig = async () => {
+    if (!data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
+    checkingConfig = true;
+    configReport = null;
+    configControls();
+    configSummary.replaceChildren();
+    configStatus.classList.remove("error");
+    configStatus.textContent = "Comparing this checkout with origin/master…";
+    try {
+      const response = await fetch(configUrl(), { headers: svcHeaders, cache: "no-store" });
+      if (response.status === 401) {
+        configStatus.replaceChildren(el("a", { href: "/api/svc/login" }, "Log in"), " to compare and push this host’s config.");
+        return;
+      }
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.token) throw new Error(body?.error || "Git comparison unavailable on this host.");
+      const { local, remote, branch, ahead, behind, tags, changed, files, blocked } = body;
+      const relation = ahead || behind ? `${ahead} ahead · ${behind} behind` : "Commits in sync";
+      configStatus.textContent = `${relation} · checked ${new Date().toLocaleTimeString()}`;
+      const facts = el("dl", { class: "facts" },
+        el("dt", {}, "Local master"), el("dd", {}, el("code", { title: local }, local.slice(0, 10))),
+        el("dt", {}, "origin/master"), el("dd", {}, el("code", { title: remote }, remote.slice(0, 10))),
+        el("dt", {}, `Checkout · ${branch}`), el("dd", {}, changed
+          ? el("details", {}, el("summary", {}, `${countLabel(changed, "tracked file")} to commit as WIP`),
+            el("ul", {}, files.map(file => el("li", {}, file))),
+            changed > files.length && `and ${changed - files.length} more`)
+          : "No tracked edits"),
+        el("dt", {}, "Tags to push"), el("dd", {}, tags.length ? tags.join(", ") : "None"),
+      );
+      configSummary.replaceChildren(facts, el("p", { class: "muted" }, blocked ||
+        "Pushes master and missing generation tags without switching. Untracked files stay local."));
+      configReport = body;
+    } catch (error) {
+      configStatus.textContent = error.message;
+      configStatus.classList.add("error");
+    } finally {
+      checkingConfig = false;
+      configControls();
+    }
+  };
+
+  checkButton.addEventListener("click", checkConfig);
+  pushButton.addEventListener("click", async () => {
+    if (pushButton.disabled) return;
+    const { token, local, ahead, tags, changed } = configReport;
+    const wip = changed ? `Commit ${countLabel(changed, "tracked file")} as WIP, then push` : "Push";
+    if (!confirm(`${data.tile} · ${local.slice(0, 10)}
+${wip} master to origin?
+${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag")}. Untracked files stay local.`)) return;
+    pushingConfig = true;
+    configReport = null;
+    renderSwitch();
+    pushResult.className = "";
+    pushResult.textContent = "Rechecking the checkout and pushing to origin…";
+    try {
+      const response = await fetch(`${configUrl()}/${token}`, { method: "POST", headers: svcHeaders });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body?.pushed) throw new Error(body?.error || `HTTP ${response.status}. Check the remote before retrying.`);
+      pushResult.className = "pushed";
+      pushResult.textContent = `Pushed ${body.pushed.slice(0, 10)} to origin/master with ${countLabel(body.tags.length, "generation tag")}.`;
+    } catch (error) {
+      pushResult.className = "error";
+      pushResult.textContent = `Push unconfirmed. ${error.message}`;
+    } finally {
+      pushingConfig = false;
+      renderSwitch();
+      checkConfig();
+    }
+  });
 
   const renderSummary = () => {
     const { report, master, status, error } = data;
@@ -692,6 +787,7 @@
     for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
     document.getElementById("activity").hidden = !data?.switch || view === "#processes";
     processes.show(view === "#processes" ? data?.tile : null);
+    if (view === "#overview") checkConfig();
     if (view === "#history" && data) renderGenerations();
     if (view === "#overview" && document.getElementById("switch-output").open) loadLog();
     scheduleLog();
@@ -730,6 +826,7 @@
   showView();
   document.getElementById("refresh").addEventListener("click", () => {
     load(true);
+    checkConfig();
     if (location.hash === "#processes") processes.refresh();
     switchError = null;
     if (data?.switch) pollSwitch();

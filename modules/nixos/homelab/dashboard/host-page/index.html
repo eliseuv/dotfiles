@@ -105,6 +105,18 @@
             <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
           </details>
         </section>
+        <section class="card" id="config-panel" hidden aria-labelledby="config-title">
+          <div class="bar">
+            <h2 id="config-title">Local config vs origin</h2>
+            <div class="actions">
+              <button id="check-config" type="button">Check remote</button>
+              <button id="push-config" type="button" disabled>Push config</button>
+            </div>
+          </div>
+          <p id="push-result" role="status"></p>
+          <p id="config-status" role="status"></p>
+          <div id="config-summary"></div>
+        </section>
         <section class="card" id="systems" aria-label="System details" hidden></section>
       </div>
       <section class="card" data-view="history" hidden>

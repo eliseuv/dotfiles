@@ -371,6 +371,18 @@ switch service and requests a fresh report (limited to once every 30 seconds
 per host). If master matches a different kept generation, compare it directly
 with the running system.
 
+**Local config vs origin** compares the host's checkout with the live push
+destination on opening Overview. **Check remote** refreshes the comparison.
+Review the ahead and behind counts, tracked edits and missing generation tags.
+**Push config** commits tracked edits as WIP and pushes master and the host's
+missing, reachable generation tags without switching. Untracked files stay
+local. The comparison and push require the dashboard login over Tailscale.
+
+If master is behind or diverged, reconcile it first. The host checks again
+before pushing and refuses stale confirmations. If Git rejects the push
+after the WIP commit, that commit stays local for a retry. Deploy the
+updated host configuration on Wheatley and the target host to enable this.
+
 In **History**, search by number, revision, version or status. Expand a row
 to see changes since the preceding kept generation. **Filter in Compare**
 opens those changes with package search and change filters. In **Compare**,

@@ -397,3 +397,10 @@ pre.error {
   .process-row { grid-template-columns: 1.6fr 1fr 1fr; padding-inline: 0.15rem; font-size: 0.9rem; }
   .process-state { display: none; }
 }
+
+#config-summary p { margin-top: 0.75rem; }
+#config-summary summary { padding: 0; }
+#config-summary ul { margin: 0.25rem 0; padding-left: 1.25rem; }
+#push-result:empty { display: none; }
+#push-result.pushed { color: rgb(var(--green)); }
+#push-config:enabled { border-color: rgb(var(--portal-blue)); color: rgb(var(--portal-blue)); }
