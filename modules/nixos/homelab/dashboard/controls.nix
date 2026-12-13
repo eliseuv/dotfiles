@@ -4,7 +4,7 @@
 # which the host limits to its `my.services.remoteUnits`. svcctl.py serves
 # the API on a Unix socket shared by nginx and the restricted SSH action
 # account. nginx puts every action (any non-GET),
-# the switch logs, terminals and proxied links behind basic auth, and only
+# process lists, switch logs, terminals and proxied links behind basic auth, and only
 # over the tailnet, which encrypts it: the dashboard is plain HTTP, so from
 # the LAN the password would cross the wire in the clear. Reading the status
 # stays open everywhere, like the dashboard. svcctl runs unprivileged;
@@ -293,6 +293,7 @@ let
     fileset = lib.fileset.unions [
       ./svcctl.py
       ./host_pages.py
+      ./processes.py
     ];
   };
 
@@ -537,8 +538,11 @@ in
           ${passwords}
         '';
       };
-      # Build and activation output, which says more about a host than the
-      # status does: behind the login, like the actions.
+      # Process lists and switch output require login even for reads.
+      "/api/svc/processes/" = {
+        proxyPass = upstream;
+        extraConfig = tailnetOnlyApi + basicAuth + "add_header Cache-Control no-store always;";
+      };
       "/api/svc/switch-log/" = {
         proxyPass = upstream;
         extraConfig = tailnetOnlyApi + basicAuth;

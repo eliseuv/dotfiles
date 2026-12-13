@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import host_pages
+import processes
 
 # Keys each entry of a section needs. A config that lacks one, or names a
 # machine with no probe, stops svcctl at startup saying so, rather than as a
@@ -748,6 +749,34 @@ def answering_errors(method):
     return wrapper
 
 
+def process_request(name, action=None):
+    target = switchable.get(name)
+    if target is None:
+        return 404, {"error": "Unknown host"}
+    if action is not None and not re.fullmatch(r"(TERM|KILL) [1-9][0-9]{0,6} [a-f0-9]{64}", action):
+        return 400, {"error": "Invalid process action"}
+    try:
+        if target["hosts"]:
+            if not ssh_key:
+                return 503, {"error": "No SSH key configured"}
+            verb = "processes" if action is None else "process-signal " + action
+            result = remote_any(target["hosts"], verb, target["user"], timeout=10)
+            if result.returncode:
+                return 502, {"error": "Host unavailable or missing process support. Check remote-control."}
+            body = json.loads(result.stdout)
+        elif action is None:
+            body = processes.snapshot()
+        else:
+            body = processes.request_signal(action.split())
+        if not isinstance(body, dict) or not ({"processes", "sent", "error"} & body.keys()):
+            raise ValueError
+        return (409 if "error" in body else 200), body
+    except (TimeoutError, subprocess.TimeoutExpired):
+        return 504, {"error": "Host timed out. Refresh before retrying."}
+    except (ValueError, OSError):
+        return 502, {"error": "Process helper unavailable. Check the host configuration."}
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body=None):
         self.replied = True
@@ -800,6 +829,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(*host_pages.get(self.path))
         if not self.guarded():
             return
+        prefix = "/api/svc/processes/"
+        if self.path.startswith(prefix):
+            return self.reply(*process_request(unquote(self.path[len(prefix):])))
         prefix = "/api/svc/switch-log/"
         if self.path.startswith(prefix):
             name = unquote(self.path[len(prefix):])
@@ -880,6 +912,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guarded():
             return
         parts = self.path.strip("/").split("/")
+        if len(parts) == 7 and parts[:3] == ["api", "svc", "processes"]:
+            return self.reply(*process_request(unquote(parts[3]), " ".join(parts[4:])))
         if len(parts) != 4 or parts[:2] != ["api", "svc"]:
             return self.reply(404)
         action, name = parts[2], unquote(parts[3])

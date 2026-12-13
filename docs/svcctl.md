@@ -4,14 +4,14 @@ svcctl is the daemon behind the homelab dashboard's controls. It runs on
 wheatley, the always-on server, and does three jobs:
 
 - **Commands.** Start, stop and restart services. Wake, power off, reboot and
-  switch hosts. Turn Tailscale on and off on other hosts.
+  switch hosts. Turn Tailscale on and off on other hosts. Inspect and signal processes.
 - **Live status.** Whether each machine is up, the state of each unit and
   switch, Tailscale, open ports, latency, and per-service resource usage.
 - **Host pages.** A read-only API over each host's NixOS generations, closure
   diffs and deploy state against master.
 
 It is one Python process using only the standard library
-(`svcctl.py` plus its `host_pages.py` module). It runs unprivileged, behind
+(`svcctl.py`, `host_pages.py` and `processes.py`). It runs unprivileged, behind
 the dashboard's nginx, on a Unix socket (`/run/svcctl.sock`) shared with the
 restricted SSH account for menu actions. Every
 remote operation, read or write, leaves wheatley as an SSH login to a
@@ -43,7 +43,7 @@ flowchart LR
     rofi["rofi<br/>wheatleymenu"]
   end
   subgraph wheatley
-    nginx["nginx, dashboard vhost<br/>reads open; login on the tailnet only"]
+    nginx["nginx, dashboard vhost<br/>status open, login on the tailnet only"]
     menu_ssh["sshd → svcctl-ssh<br/>forced command"]
     svcctl["svcctl, /run/svcctl.sock<br/>/api/svc/ + /api/hosts/"]
     systemd["systemd / logind<br/>(polkit-gated D-Bus)"]
@@ -150,6 +150,8 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/status` | GET | no | Live state (below) |
 | `/api/svc/usage` | GET | no | `{cores, memory_total, services: [{unit, label, cpu, memory, tasks, read, write}]}` from the cgroup tree |
 | `/api/svc/tiles` | GET | no | `{tiles, tailnet}` from the config |
+| `/api/svc/processes/<tile>` | GET | tailnet only | Host CPU counters, RAM, swap, load and process snapshot |
+| `/api/svc/processes/<tile>/<TERM or KILL>/<pid>/<token>` | POST | tailnet only | Signal one process and report whether it exited within 700 ms |
 | `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of both switch units, capped at 256 KiB |
 | `/api/svc/<action>/<tile>` | POST | tailnet only | `202 {"ok": true}` on success; see [Actions](#actions) |
 | `/api/svc/login` | GET | tailnet only | Asks the browser for the login, then redirects to `/` |
@@ -160,6 +162,26 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 "tailnet only" means nginx asks for basic auth, and from outside the tailnet
 refuses with 403 before it can ask. See
 [Enforcement layers](#enforcement-layers).
+
+### Processes
+
+Both operations require the dashboard login, including reads. Hosts with
+`dotfilesSwitch` expose snapshots through the existing control channel.
+The unprivileged reader samples Linux `/proc`, omitting command lines and
+environments. CPU rates are computed between samples in the browser.
+
+Each host accepts actions on `/run/dashboard-signal.sock` (0600, owned by
+`svcctl` on Wheatley or `remote-control` elsewhere). The socket starts a
+single-request service with only `CAP_KILL`. Dashboard operators can interrupt
+other users and root services. The helper rejects PID 1, kernel threads,
+exited processes and selected essential services, including the dashboard,
+SSH, Tailscale, systemd and dotfiles switches. The protected list lives in
+`processes.py` and does not cover every service a host might depend on.
+
+The helper opens a pidfd and checks the snapshot identity against the current
+boot, PID, start ticks, effective UID, process name and cgroup. A mismatch
+requires a fresh selection. Delivery and exit detection use that same pidfd.
+A successful signal can leave the process running, particularly with SIGTERM.
 
 ### Status response
 
@@ -360,7 +382,7 @@ signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 | Enabled by | Verbs |
 |---|---|
 | `remotePowerOff` | `poweroff`, `reboot` |
-| `dotfilesSwitch` | `switch`, `home-switch`, `switch-status`, `switch-log`, `generations`, `diff N`, `compare A B`, `tags` |
+| `dotfilesSwitch` | `switch`, `home-switch`, `switch-status`, `switch-log`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
 | `remoteTailscale` | `tailscale-on`, `tailscale-off`, `tailscale-status` |
 | `remoteUnits` | `start`, `stop`, `restart` or `status` `<unit>`, for each listed unit |
 
@@ -376,7 +398,7 @@ allowlist and polkit are each enforced twice: on wheatley and on the target.
 | Menu action login | `svcctl-ssh` keys with `restrict,command=` | Unlisted keys, shells, forwarding and commands outside the dashboard action list |
 | Custom header | `X-Svcctl: 1` | Other websites driving the API |
 | Login on the tailnet only | `geo $dashboard_tailnet`, then 403 in the rewrite phase | The password crossing the LAN in the clear (the dashboard is plain HTTP) |
-| Basic auth | `auth_basic $dashboard_action_realm` on non-GET, logs, terminals | Unauthenticated actions |
+| Basic auth | `auth_basic $dashboard_action_realm` on non-GET, processes, logs, terminals | Unauthenticated actions |
 | Allowlist fixed at evaluation | Store JSON passed as `argv` | Naming an arbitrary unit, host or verb |
 | Local polkit | Rules for user `svcctl` | Anything beyond the listed units, switch and reboot |
 | Key pinning | `restrict,command=` | Shells, forwarding, other commands |
@@ -416,8 +438,8 @@ The service unit runs with `ProtectSystem=strict`, `ProtectHome`,
 | Environment | `SVCCTL_SWITCH_STATUS`, `SVCCTL_TAG_COLLECT`, `SVCCTL_SNMP_CONF`, `STATE_DIRECTORY`, `RUNTIME_DIRECTORY` |
 | Tests | `python3 -m unittest discover -s tests`, also run by `nix flake check` |
 
-Useful checks. These go through nginx, like every client: reads need no
-login, and actions need it even from wheatley itself.
+These status and usage checks need no login. Actions, process lists and
+switch logs require it even from wheatley itself.
 
 ```sh
 curl -s -H 'X-Svcctl: 1' http://localhost/api/svc/status | jq
@@ -479,6 +501,8 @@ Troubleshooting:
 | File | Role |
 |---|---|
 | `modules/nixos/homelab/dashboard/svcctl.py` | The daemon: config check, probes, pollers, HTTP API, actions |
+| `modules/nixos/homelab/dashboard/processes.py` | Process snapshots, identity checks and signal delivery |
+| `modules/nixos/services/dashboard-processes.nix` | Signal helper socket and capability boundary |
 | `modules/nixos/homelab/dashboard/host_pages.py` | `/api/hosts/`: reports, diffs, deploy state, SNMP uptime |
 | `modules/nixos/homelab/dashboard/controls.nix` | svcctl's config, unit, polkit rules and nginx locations |
 | `modules/nixos/homelab/dashboard/_machines.nix` | What a tile's machine allows, and how to reach it |

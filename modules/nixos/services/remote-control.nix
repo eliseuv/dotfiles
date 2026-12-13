@@ -76,6 +76,13 @@ let
         ${switchStatus}
         exec ${systemctl} start --no-block ${homeSwitchUnit}
         ;;
+      processes) exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/processes.py} processes ;;
+      process-signal\ *)
+        if [[ $SSH_ORIGINAL_COMMAND =~ ^process-signal\ (TERM|KILL)\ ([1-9][0-9]{0,6})\ ([a-f0-9]{64})$ ]]; then
+          exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/processes.py} process-signal "''${BASH_REMATCH[@]:1}"
+        fi
+        exit 1
+        ;;
       switch-status) exec ${switchStatus} ;;
       switch-log) exec ${config.systemd.package}/bin/journalctl --quiet --no-pager --boot --unit=${switchUnit} --unit=${homeSwitchUnit} --lines=300 --output=short-iso ;;
       compare\ *)
