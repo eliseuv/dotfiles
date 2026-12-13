@@ -34,6 +34,18 @@
         <a href="#history">History</a>
         <a href="#compare">Compare</a>
       </nav>
+      <section id="activity" class="card" aria-label="Update activity" hidden>
+        <div id="switch-status" role="status" aria-atomic="true">
+          <h2 id="outcome">Checking update status…</h2>
+          <p id="reason"></p>
+        </div>
+        <div class="bar">
+          <span id="run-time"></span>
+          <span id="duration"></span>
+        </div>
+        <ol id="stages" aria-label="Switch stages" hidden></ol>
+        <button type="button" id="inspect" hidden>View switch output</button>
+      </section>
       <div data-view="overview">
         <section class="card" aria-label="Deployment overview" id="summary">Loading deployment status…</section>
         <section class="card" id="switch-panel" hidden>
@@ -46,12 +58,6 @@
             <summary>What changes?</summary>
             <p>Both options commit tracked edits, rebase onto master and switch every user’s Home Manager. System + home also builds, activates and tags NixOS first. Other branches are refused.</p>
           </details>
-          <div class="bar">
-            <h2>Switch activity</h2>
-            <span id="duration"></span>
-          </div>
-          <p id="switch-status" role="status">Checking switch status…</p>
-          <ol id="stages" aria-label="Switch stages"></ol>
           <details id="switch-output">
             <summary>Recent switch output</summary>
             <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>

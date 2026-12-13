@@ -336,6 +336,12 @@ Choose **Updates** on a host tile on Wheatley's dashboard. Online tiles show
 the reported generation and how it compares with master. **Change host**
 opens another machine in the same view.
 
+The tile and host page show the latest update result separately from the
+comparison with master. Success requires confirmation from the host. A failed
+update shows the stage and reported reason when available. Open **Updates**
+for the full message and choose **View switch output** for the journal.
+If the request itself fails or the outcome is unknown, refresh before retrying.
+
 **Overview** shows running, booted and master generations, report freshness,
 and switch activity with stage and elapsed time. **Refresh** checks the
 switch service and requests a fresh report (limited to once every 30 seconds

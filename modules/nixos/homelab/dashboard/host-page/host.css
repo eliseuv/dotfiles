@@ -141,7 +141,6 @@ dl, dd, ol { margin: 0; padding: 0; }
 .systems > div + div { border-left: 1px solid var(--card-border); padding-left: 1rem; }
 .systems dd:first-of-type { font: 600 1.2rem/1.6 var(--font-mono); }
 .facts { grid-template-columns: auto 1fr; }
-#switch-panel .bar { border-top: 1px solid var(--card-border); padding-top: 1rem; }
 #stages {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
@@ -347,3 +346,16 @@ pre.error {
   .changes .name, .changes .detail { grid-column: 1 / -1; }
   .changes .size { grid-area: 1 / 2; }
 }
+
+#activity {
+  --accent: var(--muted);
+  border-left: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--card-bg));
+}
+#activity[data-outcome="success"] { --accent: rgb(var(--green)); }
+#activity[data-outcome="switching"] { --accent: rgb(var(--portal-blue)); }
+#activity:is([data-outcome="failed"], [data-outcome="request-error"]) { --accent: rgb(var(--red)); }
+#outcome { color: var(--accent); font-size: 1.45rem; }
+#reason:not(:empty) { margin-top: 0.4rem; white-space: pre-wrap; }
+#activity .bar { color: var(--muted); font-size: 0.9rem; margin-top: 0.3rem; }
+#activity .bar:has(span:empty + span:empty) { display: none; }

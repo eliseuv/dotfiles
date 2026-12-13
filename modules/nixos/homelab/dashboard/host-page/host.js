@@ -9,10 +9,10 @@
   let data = null;
   let loadTimer = null;
   let loading = false;
-  let requestingSwitch = false;
+  let requestingSwitch = null;
   // The kind last started from this page, until the host's status says.
   let requestedKind = null;
-  let switchError = "";
+  let switchError = null;
   let comparison = null;
   let comparisonRequest = 0;
   let logLoading = false;
@@ -127,6 +127,7 @@
         if (request !== switchPollRequest) return;
         const next = status.switch[data.tile] ?? "unknown";
         switchDetail = status.switch_detail?.[data.tile] ?? null;
+        if (next === "switching") switchError = null;
         // A finished switch made a new generation; fetch it now rather than
         // at the next background refresh.
         if (switchState === "switching" && next !== "switching") {
@@ -178,29 +179,39 @@
   const doSwitch = async (kind) => {
     if (requestingSwitch || !["idle", "failed"].includes(switchState)) return;
     if (!confirm(switchKinds[kind].confirm(data.tile))) return;
-    requestingSwitch = true;
-    requestedKind = kind;
-    switchError = "";
+    requestingSwitch = kind;
+    switchError = null;
     renderSwitch();
     try {
       const response = await fetch(`/api/svc/${switchKinds[kind].action}/${encodeURIComponent(data.tile)}`, {
         method: "POST", headers: svcHeaders,
       });
       if (response.status === 401) {
-        switchError = "Login required to switch this host.";
+        switchError = { heading: "Login required", reason: "Log in to start this update." };
         if (confirm("Log in to use the dashboard controls?")) location.href = "/api/svc/login";
         return;
       }
-      if (!response.ok) throw new Error(`Switch request failed (${response.status})`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        switchError = {
+          heading: `Update request failed (HTTP ${response.status})`,
+          reason: body?.error || "The server gave no details. Refresh before retrying.",
+        };
+        return;
+      }
+      requestedKind = kind;
       switchState = "switching";
       switchDetail = null;
       clearTimeout(switchTimer);
       switchPollRequest++;
       switchTimer = setTimeout(pollSwitch, 3000);
     } catch (error) {
-      switchError = `${error.message}. Refresh status before retrying if the connection was lost.`;
+      switchError = {
+        heading: "Update request unconfirmed",
+        reason: `${error.message}. Refresh to check whether the update started before retrying.`,
+      };
     } finally {
-      requestingSwitch = false;
+      requestingSwitch = null;
       renderSwitch();
     }
   };
@@ -237,7 +248,7 @@
   };
 
   const renderStages = (state) => {
-    const { stage, started_at, finished_at, result } = switchDetail || {};
+    const { stage, started_at, finished_at, result } = state === "unknown" ? {} : switchDetail || {};
     const live = state === "switching";
     const end = live ? Date.now() / 1000 : finished_at;
     document.getElementById("duration").textContent = started_at && end
@@ -268,23 +279,58 @@
     "home-others": "switching the other users' homes",
   };
 
-  const switchStatusText = (state) => {
+  const renderActivity = (state) => {
     const detail = switchDetail || {};
     const stage = stageLabels[detail.stage] || detail.stage;
-    const noun = switchKinds[runKind()].noun;
-    const Noun = noun[0].toUpperCase() + noun.slice(1);
-    if (state === "switching")
-      return `${Noun} in progress${stage ? `: ${stage}` : ""}. Open recent output for build and activation messages.`;
-    if (state === "failed")
-      return `Last ${noun} failed${stage ? ` while ${stage}` : ""}${detail.message ? `: ${detail.message}` : ""}. Inspect recent output before retrying.`;
-    if (state === "idle" && detail.result === "success")
-      return `Last ${noun} succeeded ${ago(detail.finished_at)}${detail.tag ? `, tagged ${detail.tag}` : ""}.`;
-    if (state === "idle") return "Switch service is idle.";
-    return "Switch status unavailable. Refresh before starting another switch.";
+    const label = runKind() === "home" ? "Home update" : "System + home update";
+    let outcome = "unknown";
+    let heading = "Update status unavailable";
+    let reason = "Refresh to check the host before trying again.";
+    if (requestingSwitch || !switchState) {
+      heading = requestingSwitch ? "Submitting update…" : "Checking update status…";
+      reason = "";
+    } else if (switchError) {
+      outcome = "request-error";
+      heading = switchError.heading;
+      reason = switchError.reason;
+    } else if (state === "switching") {
+      outcome = state;
+      heading = `${label} in progress`;
+      reason = stage ? `Currently ${stage}.` : "Waiting for the host to report its first step.";
+    } else if (state === "failed") {
+      outcome = state;
+      heading = `${label} failed${stage ? " while " + stage : ""}`;
+      reason = detail.message || (detail.result && detail.result !== "success"
+        ? `Service result: ${detail.result}. Check the switch output for details.`
+        : "The host supplied no reason. Check the switch output for details.");
+    } else if (state === "idle" && detail.result === "success") {
+      outcome = "success";
+      heading = `${label} succeeded`;
+      reason = detail.tag ? `Generation tagged ${detail.tag}.` : "";
+    } else if (state === "idle") {
+      heading = "No confirmed update result";
+      reason = "The switch service is idle. No completed result was reported.";
+    }
+
+    const activity = document.getElementById("activity");
+    activity.dataset.outcome = outcome;
+    // Avoid repeating the same announcement on every poll.
+    for (const [id, text] of [["outcome", heading], ["reason", reason]]) {
+      const node = document.getElementById(id);
+      if (node.textContent !== text) node.textContent = text;
+    }
+    const live = outcome === "switching";
+    const timestamp = live ? detail.started_at : detail.finished_at;
+    const hasRun = live || outcome === "failed" || outcome === "success";
+    document.getElementById("run-time").textContent = hasRun && timestamp
+      ? `${live ? "Started" : "Finished"} ${date(timestamp)}` : "";
+    document.getElementById("inspect").hidden = outcome !== "failed" && !live;
+    renderStages(hasRun ? state : "unknown");
   };
 
   const renderSwitch = () => {
     document.getElementById("switch-panel").hidden = !data.switch;
+    document.getElementById("activity").hidden = !data.switch;
     if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
@@ -294,18 +340,14 @@
       // while either runs, as they share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
-      button.disabled = requestingSwitch || !["idle", "failed"].includes(state);
-      button.textContent = requestingSwitch && requestedKind === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
+      button.disabled = !!requestingSwitch || !["idle", "failed"].includes(state);
+      button.textContent = requestingSwitch === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
       button.title =
         own === "failed"
           ? `The last ${spec.noun} failed; see journalctl -u ${spec.unit} on the host. Click to retry.`
           : spec.title;
     }
-    renderStages(state);
-    const status = document.getElementById("switch-status");
-    status.classList.toggle("error", !!switchError || state === "failed");
-    status.textContent = switchError || (!switchState ? "Checking switch status…" : requestingSwitch
-      ? "Submitting switch request…" : switchStatusText(state));
+    renderActivity(state);
     scheduleLog();
   };
 
@@ -675,6 +717,7 @@
   showView();
   document.getElementById("refresh").addEventListener("click", () => {
     load(true);
+    switchError = null;
     if (data?.switch) pollSwitch();
   });
   document.getElementById("history-search").addEventListener("input", filterHistory);
@@ -687,6 +730,19 @@
   });
   document.getElementById("package-search").addEventListener("input", renderComparison);
   document.getElementById("change-kind").addEventListener("change", renderComparison);
+  document.getElementById("inspect").addEventListener("click", () => {
+    const output = document.getElementById("switch-output");
+    const reveal = () => {
+      if (output.open) loadLog();
+      else output.open = true;
+      output.querySelector("summary").focus();
+      output.scrollIntoView({ block: "start" });
+    };
+    if (document.querySelector("[data-view=overview]").hidden) {
+      window.addEventListener("hashchange", reveal, { once: true });
+      location.hash = "overview";
+    } else reveal();
+  });
   document.getElementById("refresh-log").addEventListener("click", loadLog);
   document.getElementById("switch-output").addEventListener("toggle", () => {
     if (document.getElementById("switch-output").open) loadLog();

@@ -80,7 +80,6 @@ html.dark .svcctl a {
 
 .svcctl-switch-status[hidden] { display: none; }
 
-.svcctl[data-switch="failed"] .svcctl-switch-status { color: rgb(244 63 94); }
 
 .svcctl[data-switch="switching"] .svcctl-switch-status {
   color: rgb(var(--host-accent, var(--portal-blue)));
@@ -286,4 +285,21 @@ html.dark .svcctl-ports-row button {
   margin-left: auto;
   text-align: right;
   font: 0.75rem var(--font-mono);
+}
+
+.svcctl:has(.svcctl-config) .svcctl-switch-status {
+  flex-basis: 100%;
+  order: 1;
+  font: 500 0.85rem/1.4 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.svcctl[data-switch="idle"][data-switch-result="success"] .svcctl-switch-status { color: #087451; }
+.svcctl[data-switch="failed"] .svcctl-switch-status { color: #b7233e; }
+html.dark .svcctl[data-switch="idle"][data-switch-result="success"] .svcctl-switch-status { color: #34d399; }
+html.dark .svcctl[data-switch="failed"] .svcctl-switch-status { color: #ff7e8f; }
+.svcctl-switch-status span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

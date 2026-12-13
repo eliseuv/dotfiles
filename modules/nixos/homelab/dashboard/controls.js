@@ -506,6 +506,8 @@
       const switchDetail = (switchState && switchDetails[name]) || {};
       const deployment = kinds.config && state === "up" ? deployments[name] || "" : "";
       const switchReason = [switchDetail.stage, switchDetail.message].filter(Boolean).join(": ");
+      const succeeded = switchState === "idle" && switchDetail.result === "success";
+      const finished = switchDetail.finished_at ? new Date(switchDetail.finished_at * 1000).toLocaleString() : "";
       // Both switches share one state; a status from before the units
       // recorded their kind is the full switch's.
       const homeRun = switchDetail.kind === "home";
@@ -530,6 +532,8 @@
         bar.dataset.state === state &&
         (bar.dataset.switch || "") === switchState &&
         (bar.dataset.switchReason || "") === switchReason &&
+        (bar.dataset.switchResult || "") === (switchDetail.result || "") &&
+        (bar.dataset.finished || "") === finished &&
         (bar.dataset.switchKind || "") === (switchDetail.kind || "") &&
         (bar.dataset.tailscale || "") === tailscaleState &&
         (bar.dataset.away || "") === away
@@ -539,6 +543,8 @@
       bar.dataset.state = state;
       bar.dataset.switch = switchState;
       bar.dataset.switchReason = switchReason;
+      bar.dataset.switchResult = switchDetail.result || "";
+      bar.dataset.finished = finished;
       bar.dataset.switchKind = switchDetail.kind || "";
       bar.dataset.ping = ping;
       if (kinds.config) {
@@ -556,14 +562,20 @@
           ? ping.slice(" · ".length)
           : (words[state] || state) + ping;
       const switching = bar.querySelector(".svcctl-switch-status");
-      switching.hidden = switchState !== "switching" && switchState !== "failed";
-      switching.title = switchReason;
-      switching.textContent =
-        switchState === "switching"
-          ? `${homeRun ? "Home switching" : "Switching"}${switchDetail.stage ? " · " + switchDetail.stage : "…"}`
-          : switchState === "failed"
-            ? `${homeRun ? "Home switch" : "Switch"} failed`
-            : "";
+      switching.hidden = !succeeded && switchState !== "switching" && switchState !== "failed";
+      const update = homeRun ? "Home update" : "System + home update";
+      switching.title = [finished, switchReason].filter(Boolean).join(" · ");
+      if (succeeded) {
+        switching.textContent = `${update} succeeded${finished ? " · " + finished : ""}`;
+      } else if (switchState === "failed") {
+        switching.textContent = `${update} failed${switchDetail.stage ? " · " + switchDetail.stage : ""}`;
+        const reason = document.createElement("span");
+        reason.textContent = switchDetail.message || switchDetail.result || "No reason reported. Check switch output.";
+        switching.append(reason);
+      } else {
+        switching.textContent = switchState === "switching"
+          ? `${update} in progress${switchDetail.stage ? " · " + switchDetail.stage : ""}` : "";
+      }
       if (kinds.unit) {
         const run = bar.querySelector(".svcctl-run");
         const active = unitActive(state);
