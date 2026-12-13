@@ -332,6 +332,26 @@ encrypted key into your agent before using the menu, and make sure the
 Wheatley host key is trusted for the name the menu uses (`wheatley` on the
 tailnet or `wheatley.local` on the LAN).
 
+### Agent sessions
+
+Choose **Sessions** on an online NixOS host over Tailscale and sign in with
+the dashboard login. Search the primary user's recent Codex and Claude Code
+sessions by project, title or ID. The list refreshes every 20 seconds.
+Signed-in dashboard tiles show active and waiting counts when available.
+**Recent** means no live activity was reported. Remote Control shows Codex's
+connection state and whether the Claude service is running.
+
+**Open in Claude** uses a live Remote Control link when available.
+**Open locally** requires the Codex desktop app on the session's own machine.
+From another machine or phone, confirm **Open terminal** to resume on the
+host in a new browser tab. Allow pop-ups for the dashboard. Reopen from
+**Sessions** if the one-use link expires or you close the terminal.
+
+Deploy the system and Home Manager changes on Wheatley and each target host.
+On the host, `ai-resume --json` lists the same metadata, and
+`ai-resume --session <claude|codex> <uuid>` resumes an exact match.
+The usual `ar` picker still works.
+
 ### Host processes
 
 Open **Processes** on an online NixOS host tile over Tailscale and sign in with the

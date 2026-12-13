@@ -131,7 +131,7 @@
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((status) => {
         if (request !== switchPollRequest) return;
-        setProcessAvailability(status.tiles?.[data.tile] === "up");
+        setLiveAvailability(status.tiles?.[data.tile] === "up");
         const next = status.switch?.[data.tile] ?? "unknown";
         switchDetail = status.switch_detail?.[data.tile] ?? null;
         if (next === "switching") switchError = null;
@@ -147,7 +147,7 @@
       })
       .catch(() => {
         if (request !== switchPollRequest) return;
-        setProcessAvailability(false);
+        setLiveAvailability(false);
         switchState = "unknown";
         switchDetail = null;
         renderSwitch();
@@ -360,7 +360,7 @@
 
   const renderSwitch = () => {
     document.getElementById("switch-panel").hidden = !data.switch;
-    document.getElementById("activity").hidden = !data.switch || location.hash === "#processes";
+    document.getElementById("activity").hidden = !data.switch || Object.hasOwn(liveViews, location.hash);
     if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
@@ -790,35 +790,43 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   const processes = createProcessView(el, duration, svcHeaders);
-  const processLink = document.getElementById("process-link");
+  const sessions = createSessionView(el, ago, svcHeaders);
+  const liveViews = {
+    "#processes": document.getElementById("process-link"),
+    "#sessions": document.getElementById("session-link"),
+  };
   let online = null;
-  const setProcessAvailability = (available) => {
+  const setLiveAvailability = (available) => {
     if (online === available) return;
     online = available;
-    if (online) {
-      processLink.href = "#processes";
-      processLink.removeAttribute("aria-disabled");
-      processLink.removeAttribute("title");
-    } else {
-      processes.clearSnapshot();
-      processLink.removeAttribute("href");
-      processLink.setAttribute("aria-disabled", "true");
-      processLink.title = "Processes require an online host";
+    if (!online) processes.clearSnapshot();
+    for (const [hash, link] of Object.entries(liveViews)) {
+      if (online) {
+        link.href = hash;
+        link.removeAttribute("aria-disabled");
+        link.removeAttribute("title");
+      } else {
+        link.removeAttribute("href");
+        link.setAttribute("aria-disabled", "true");
+        link.title = link.textContent + " require an online host";
+      }
     }
-    if (location.hash === "#processes") showView();
+    if (Object.hasOwn(liveViews, location.hash)) showView();
   };
 
   const showView = () => {
-    if (location.hash === "#processes" && online === false) {
+    if (Object.hasOwn(liveViews, location.hash) && online === false) {
       history.replaceState(null, "", "#overview");
     }
-    const view = ["#processes", "#history", "#compare"].includes(location.hash) ? location.hash : "#overview";
+    const view = Object.hasOwn(liveViews, location.hash) || ["#history", "#compare"].includes(location.hash)
+      ? location.hash : "#overview";
     for (const link of document.querySelectorAll("nav a")) {
       if (link.hash === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
-    document.getElementById("activity").hidden = !data?.switch || view === "#processes";
+    document.getElementById("activity").hidden = !data?.switch || Object.hasOwn(liveViews, view);
+    sessions.show(view === "#sessions" && online ? data.tile : null);
     processes.show(view === "#processes" && online ? data.tile : null);
     if (view === "#overview") checkConfig();
     if (view === "#history" && data) renderGenerations();
@@ -844,6 +852,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     .then(response => response.json())
     .then(({ tiles }) => {
       const pages = tiles.filter(tile => tile.page);
+      sessions.setTerminal(pages.find(tile => tile.page === host)?.terminal);
       picker.append(el("option", { value: "" }, "Change host…"),
         ...pages.filter(tile => tile.page !== host).map(tile => el("option", { value: tile.page }, tile.name)));
       picker.hidden = picker.options.length < 2;
@@ -861,6 +870,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     load(true);
     checkConfig();
     if (location.hash === "#processes") processes.refresh();
+    if (location.hash === "#sessions") sessions.refresh();
     switchError = null;
     if (data) pollSwitch();
   });

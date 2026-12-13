@@ -32,9 +32,29 @@
       <nav aria-label="Host views">
         <a href="#overview">Overview</a>
         <a id="process-link" role="link" aria-disabled="true" title="Processes require an online host">Processes</a>
+        <a id="session-link" role="link" aria-disabled="true" title="Sessions require an online host">Sessions</a>
         <a href="#history">History</a>
         <a href="#compare">Compare</a>
       </nav>
+      <section data-view="sessions" class="card" hidden aria-labelledby="sessions-title">
+        <div class="bar">
+          <h2 id="sessions-title">Agent sessions</h2>
+          <span id="session-services" class="muted"></span>
+        </div>
+        <div class="toolbar">
+          <label>Find session <input type="search" id="session-search" placeholder="Title, project or ID" /></label>
+          <label>Agent
+            <select id="session-agent">
+              <option value="">All agents</option>
+              <option value="codex">Codex</option>
+              <option value="claude">Claude</option>
+            </select>
+          </label>
+        </div>
+        <p id="session-status" class="muted" role="status">Checking host…</p>
+        <p id="launch-status" role="alert"></p>
+        <div id="session-list"></div>
+      </section>
       <section data-view="processes" class="card" hidden aria-labelledby="process-title">
         <div class="bar">
           <h2 id="process-title">Processes</h2>
@@ -142,6 +162,7 @@
         <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
       </section>
     </main>
+    <script src="sessions.js"></script>
     <script src="processes.js"></script>
     <script src="host.js"></script>
   </body>

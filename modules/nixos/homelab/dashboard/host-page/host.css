@@ -334,7 +334,6 @@ pre.error {
   .details { padding-left: 0; }
 }
 @media (max-width: 40rem) {
-  nav a { flex: 1; padding-inline: 0; }
   .actions button { flex: 1 0 auto; }
   .systems { gap: 0.35rem; }
   .systems > div + div { padding-left: 0.35rem; }
@@ -392,7 +391,6 @@ pre.error {
 #kill { color: rgb(var(--red)); border-color: currentColor; }
 #signal-status:empty { display: none; }
 @media (max-width: 40rem) {
-  nav { flex-wrap: nowrap; font-size: clamp(0.75rem, 3.7vw, 1rem); }
   #resources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #resources strong { font-size: 0.95rem; }
   .process-row { grid-template-columns: 1.6fr 1fr 1fr; padding-inline: 0.15rem; font-size: 0.9rem; }
@@ -405,3 +403,25 @@ pre.error {
 #push-result:empty { display: none; }
 #push-result.pushed { color: rgb(var(--green)); }
 #push-config:enabled { border-color: rgb(var(--portal-blue)); color: rgb(var(--portal-blue)); }
+
+#launch-status:empty { display: none; }
+#launch-status { color: rgb(var(--red)); }
+.session-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--card-border);
+}
+.session-row h3 { margin: 0.2rem 0; font-size: 1.05rem; }
+.session-meta { color: var(--muted); font: 0.82rem/1.5 var(--font-mono); }
+.session-row[data-state=waiting] strong { color: rgb(var(--portal-orange)); }
+.session-row:is([data-state=working], [data-state=running]) strong { color: rgb(var(--green)); }
+.session-row .actions a { padding-block: 0.6rem; }
+@media (max-width: 44rem) {
+  nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 0.9rem; }
+  nav a { padding-inline: 0; }
+  .session-row { grid-template-columns: minmax(0, 1fr); }
+  .session-row .actions { justify-content: start; }
+}

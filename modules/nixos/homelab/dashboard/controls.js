@@ -156,8 +156,27 @@
       });
   };
 
+  const sessionCounts = new Map();
+  const refreshSessionCounts = (name) => {
+    if (states[name] !== "up") {
+      sessionCounts.delete(name);
+      return;
+    }
+    const now = performance.now();
+    if (document.hidden || now < sessionCounts.get(name)?.next) return;
+    const entry = { next: now + 30000, label: sessionCounts.get(name)?.label };
+    sessionCounts.set(name, entry);
+    call("GET", `/sessions/summary/${encodeURIComponent(name)}`)
+      .then(({ working, running, waiting }) => {
+        entry.label = [`${working + running} active`, waiting && `${waiting} waiting`].filter(Boolean).join(" · ");
+      })
+      .catch(() => { entry.label = ""; })
+      .finally(render);
+  };
+
   const syncUptimes = (previousSwitches) => {
     for (const name in tiles) {
+      if (tiles[name].page) refreshSessionCounts(name);
       if (!tiles[name].uptime) continue;
       if (!(name in addresses)) fetchAddresses(name);
       if (states[name] !== "up") {
@@ -266,6 +285,7 @@
       '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>',
     config: '<path d="M10.2 4.6L10.4 1.6L13.6 1.6L13.8 4.6L15.9 5.5L18.2 3.6L20.4 5.8L18.5 8.1L19.4 10.2L22.4 10.4L22.4 13.6L19.4 13.8L18.5 15.9L20.4 18.2L18.2 20.4L15.9 18.5L13.8 19.4L13.6 22.4L10.4 22.4L10.2 19.4L8.1 18.5L5.8 20.4L3.6 18.2L5.5 15.9L4.6 13.8L1.6 13.6L1.6 10.4L4.6 10.2L5.5 8.1L3.6 5.8L5.8 3.6L8.1 5.5z"/><circle cx="12" cy="12" r="3"/>',
+    sessions: '<path d="M4 4h16v12H9l-5 4zM8 9l2 2-2 2M13 13h3"/>',
     processes: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
     socket: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 8v4M15 8v4M9 17h6"/>',
   };
@@ -427,7 +447,9 @@
     if (kinds.config) {
       const deployment = document.createElement("span");
       deployment.className = "svcctl-deployment";
-      bar.append(deployment);
+      const summary = document.createElement("span");
+      summary.className = "svcctl-agent-counts";
+      bar.append(deployment, summary);
     }
     const switching = document.createElement("span");
     switching.className = "svcctl-switch-status";
@@ -447,7 +469,8 @@
       actions.append(button(name, "restart", "restart"), button(name, "run", "play"));
     }
     if (kinds.config) {
-      actions.append(pageLink(name, "config", "Updates"), pageLink(name, "processes", "Processes"));
+      actions.append(pageLink(name, "config", "Updates"), pageLink(name, "processes", "Processes"),
+        pageLink(name, "sessions", "Sessions"));
     }
     if (kinds.ports) actions.append(portsButton(name, menu));
     if (kinds.switch) actions.append(button(name, "home-switch", "home"), button(name, "switch", "download"));
@@ -525,6 +548,7 @@
       const switchState = kinds.switch || kinds.config ? switchStates[name] || "unknown" : "";
       const switchDetail = (switchState && switchDetails[name]) || {};
       const deployment = kinds.config && state === "up" ? deployments[name] || "" : "";
+      const counts = state === "up" ? sessionCounts.get(name)?.label || "" : "";
       const switchReason = [switchDetail.stage, switchDetail.message].filter(Boolean).join(": ");
       const succeeded = switchState === "idle" && switchDetail.result === "success";
       const finished = switchDetail.finished_at ? new Date(switchDetail.finished_at * 1000).toLocaleString() : "";
@@ -548,6 +572,7 @@
       if (
         (bar.dataset.ports || "") === portState &&
         bar.dataset.ping === ping &&
+        (bar.dataset.sessions || "") === counts &&
         (bar.dataset.deployment || "") === deployment &&
         bar.dataset.state === state &&
         (bar.dataset.switch || "") === switchState &&
@@ -574,16 +599,24 @@
         const link = bar.querySelector(".svcctl-config");
         bar.querySelector(".svcctl-deployment").textContent = deployment;
         link.setAttribute("aria-label", `${name} updates ${deployment}`);
-        const processes = bar.querySelector(".svcctl-processes");
-        if (state === "up") {
-          processes.href = link.href + "#processes";
-          processes.removeAttribute("aria-disabled");
-          processes.title = `Processes on ${name}`;
-        } else {
-          processes.removeAttribute("href");
-          processes.setAttribute("aria-disabled", "true");
-          processes.title = `Processes require ${name} to be online`;
+        bar.dataset.sessions = counts;
+        for (const view of ["processes", "sessions"]) {
+          const action = bar.querySelector(`.svcctl-${view}`);
+          const label = action.dataset.label;
+          if (state === "up") {
+            action.href = link.href + "#" + view;
+            action.removeAttribute("aria-disabled");
+            action.title = `${label} on ${name}`;
+          } else {
+            action.removeAttribute("href");
+            action.setAttribute("aria-disabled", "true");
+            action.title = `${label} require ${name} to be online`;
+          }
         }
+        const sessions = bar.querySelector(".svcctl-sessions");
+        sessions.setAttribute("aria-label", [`Sessions on ${name}`, counts].filter(Boolean).join(", "));
+        const summary = bar.querySelector(".svcctl-agent-counts");
+        summary.textContent = counts ? "Agents · " + counts : "";
       }
       const words = kinds.unit ? {} : { up: "Online", down: "Offline" };
       bar.querySelector(".svcctl-state").textContent =

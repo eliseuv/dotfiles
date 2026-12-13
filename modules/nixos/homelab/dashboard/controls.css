@@ -305,7 +305,7 @@ html.dark .svcctl-ports-row button {
   background: rgb(var(--color-400));
 }
 
-.svcctl-deployment:empty { display: none; }
+.svcctl-agent-counts:empty, .svcctl-deployment:empty { display: none; }
 .svcctl-host .svcctl-switch-status {
   flex-basis: 100%;
   font: 500 0.85rem/1.4 var(--font-body);
