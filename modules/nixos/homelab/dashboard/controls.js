@@ -40,6 +40,25 @@
   // Tile name -> {lan, tailnet} addresses of a page host, for the tile's
   // tooltip; svcctl keeps the last LAN one while the host is off.
   const addresses = {};
+  const deployments = {};
+  const refreshingReports = new Set();
+  const deploymentLabels = {
+    current: "Up to date",
+    pending: "Built · awaiting activation",
+    differs: "Differs from master",
+    unknown: "Status unknown",
+  };
+
+  const recordReport = (name, { addresses: found, status, report, error, refreshing }) => {
+    addresses[name] = found;
+    if (!tiles[name].page) return render();
+    if (refreshing) refreshingReports.add(name);
+    else refreshingReports.delete(name);
+    const running = report?.generations?.find(g => g.path === report.current);
+    deployments[name] = refreshing ? "Refreshing…" : error ? "Report unavailable" :
+      [running && `#${running.number}`, deploymentLabels[status?.state] || deploymentLabels.unknown].filter(Boolean).join(" · ");
+    render();
+  };
   const uptimeResync = 60 * 1000;
   const lastUptimeFetch = {};
   // Tile name -> {port: open?} for ports tiles.
@@ -90,12 +109,13 @@
       .then((next) => {
         latency = performance.now() - started;
         states = next.tiles;
+        const previousSwitches = switchStates;
         switchStates = next.switch;
         switchDetails = next.switch_detail || {};
         tailscaleStates = next.tailscale;
         portStates = next.ports;
         lanStates = next.lan || {};
-        syncUptimes();
+        syncUptimes(previousSwitches);
         if (apiWentDown) {
           for (const name in rebootSent) if (tiles[name]?.here) delete rebootSent[name];
         }
@@ -113,8 +133,9 @@
     const query = poke ? "?refresh=1" : "";
     fetch(`/api/hosts/${encodeURIComponent(tiles[name].uptime)}${query}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-      .then(({ uptime, uptime_age: age, addresses: found }) => {
-        addresses[name] = found;
+      .then(report => {
+        recordReport(name, report);
+        const { uptime, uptime_age: age } = report;
         if (uptime == null) return;
         // The age is on svcctl's clock and the wait on ours; both are durations.
         if (name in downSeen && age * 1000 > performance.now() - downSeen[name]) return;
@@ -129,26 +150,24 @@
     addresses[name] = null;
     fetch(`/api/hosts/${encodeURIComponent(tiles[name].uptime)}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
-      .then(({ addresses: found }) => {
-        addresses[name] = found;
-        render();
-      })
+      .then(report => recordReport(name, report))
       .catch(() => {
         delete addresses[name];
       });
   };
 
-  const syncUptimes = () => {
+  const syncUptimes = (previousSwitches) => {
     for (const name in tiles) {
       if (!tiles[name].uptime) continue;
       if (!(name in addresses)) fetchAddresses(name);
       if (states[name] !== "up") {
         delete uptimes[name];
         downSeen[name] = performance.now();
-      } else if (name in downSeen || !(name in uptimes)) {
-        // Back up: ask svcctl to refetch until it has a post-boot value.
+      } else if (name in downSeen || !(name in uptimes) ||
+                 (previousSwitches[name] === "switching" && switchStates[name] !== "switching")) {
+        // Ask for a fresh report after boots and switches.
         fetchUptime(name, true);
-      } else if (performance.now() - lastUptimeFetch[name] >= uptimeResync) {
+      } else if (refreshingReports.has(name) || performance.now() - lastUptimeFetch[name] >= uptimeResync) {
         fetchUptime(name, false);
       }
     }
@@ -282,10 +301,10 @@
   const configLink = (name) => {
     const element = document.createElement("a");
     element.className = "svcctl-config";
-    element.dataset.label = "Config";
     element.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}`;
-    element.title = `Config page of ${name}`;
+    element.title = `Open updates and generation history for ${name}`;
     element.innerHTML = iconSvg("config");
+    element.append("Updates", document.createElement("span"));
     element.addEventListener("click", (event) => event.stopPropagation());
     return element;
   };
@@ -485,6 +504,7 @@
       const state = displayState(name);
       const switchState = kinds.switch || kinds.config ? switchStates[name] || "unknown" : "";
       const switchDetail = (switchState && switchDetails[name]) || {};
+      const deployment = kinds.config && state === "up" ? deployments[name] || "" : "";
       const switchReason = [switchDetail.stage, switchDetail.message].filter(Boolean).join(": ");
       // Both switches share one state; a status from before the units
       // recorded their kind is the full switch's.
@@ -506,6 +526,7 @@
       if (
         (bar.dataset.ports || "") === portState &&
         bar.dataset.ping === ping &&
+        (bar.dataset.deployment || "") === deployment &&
         bar.dataset.state === state &&
         (bar.dataset.switch || "") === switchState &&
         (bar.dataset.switchReason || "") === switchReason &&
@@ -520,6 +541,12 @@
       bar.dataset.switchReason = switchReason;
       bar.dataset.switchKind = switchDetail.kind || "";
       bar.dataset.ping = ping;
+      if (kinds.config) {
+        bar.dataset.deployment = deployment;
+        const link = bar.querySelector(".svcctl-config");
+        link.querySelector("span").textContent = deployment;
+        link.setAttribute("aria-label", `${name} updates ${deployment}`);
+      }
       // Hosts read off, or the ping and uptime alone when up (the readings
       // already say so); units their systemd state; anything in between shows
       // as is. controls.css uppercases it.
@@ -530,9 +557,10 @@
           : (words[state] || state) + ping;
       const switching = bar.querySelector(".svcctl-switch-status");
       switching.hidden = switchState !== "switching" && switchState !== "failed";
+      switching.title = switchReason;
       switching.textContent =
         switchState === "switching"
-          ? `${homeRun ? "Home switching" : "Switching"}\u2026`
+          ? `${homeRun ? "Home switching" : "Switching"}${switchDetail.stage ? " · " + switchDetail.stage : "…"}`
           : switchState === "failed"
             ? `${homeRun ? "Home switch" : "Switch"} failed`
             : "";

@@ -269,3 +269,21 @@ html.dark .svcctl-ports-row button {
 .svcctl button.svcctl-ports[aria-expanded="true"] {
   box-shadow: 0 0 0 1px rgb(var(--portal-orange));
 }
+
+.svcctl:has(.svcctl-config) { flex-wrap: wrap; }
+.svcctl a.svcctl-config {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  order: 1;
+  flex-basis: 100%;
+  min-height: 2.5rem;
+  padding-inline: 0.65rem;
+  font: 500 0.9rem var(--font-body);
+}
+.svcctl .svcctl-config svg { margin: 0; }
+.svcctl-config span {
+  margin-left: auto;
+  text-align: right;
+  font: 0.75rem var(--font-mono);
+}
