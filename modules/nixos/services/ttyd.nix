@@ -15,6 +15,17 @@
 }:
 let
   cfg = config.my.services.ttyd;
+  # ttyd appends each ?arg= as a separate argv element. Never pass those
+  # arguments to a shell as code or through to herdr.
+  terminal = pkgs.writeShellScript "dashboard-terminal" ''
+    if [ "$#" -eq 0 ]; then
+      exec ${pkgs.zsh}/bin/zsh -lc 'exec ${lib.getExe pkgs.herdr} --session ttyd'
+    fi
+    if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^[a-f0-9]{64}$ ]]; then
+      exit 1
+    fi
+    exec ${pkgs.zsh}/bin/zsh -lc 'exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/agent_sessions.py} launch "$1"' terminal "$1"
+  '';
   theme = {
     background = "#1e1e2e";
     foreground = "#cdd6f4";
@@ -76,10 +87,10 @@ in
             exec ${pkgs.ttyd}/bin/ttyd \
               -t 'theme=${builtins.toJSON theme}' \
               -t 'fontFamily=${config.my.theme.monoFont.name}, IosevkaTerm NF, Menlo, Consolas, DejaVu Sans Mono, monospace' \
-              -p ${toString cfg.port} -W${
+              -p ${toString cfg.port} -W -a${
                 lib.optionalString (cfg.basePath != "/") " -b ${lib.escapeShellArg cfg.basePath}"
               }${lib.optionalString (cfg.interface != null) " -i ${lib.escapeShellArg cfg.interface}"} \
-              ${pkgs.zsh}/bin/zsh -lc 'exec ${lib.getExe pkgs.herdr} --session ttyd'
+              ${terminal}
           '';
         };
       };

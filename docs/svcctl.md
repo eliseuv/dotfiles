@@ -11,7 +11,7 @@ wheatley, the always-on server, and does three jobs:
   diffs and deploy state against master.
 
 It is one Python process using only the standard library
-(`svcctl.py`, `host_pages.py` and `processes.py`). It runs unprivileged, behind
+(`svcctl.py`, `host_pages.py`, `agent_sessions.py`, `config_push.py` and `processes.py`). It runs unprivileged, behind
 the dashboard's nginx, on a Unix socket (`/run/svcctl.sock`) shared with the
 restricted SSH account for menu actions. Every
 remote operation, read or write, leaves wheatley as an SSH login to a
@@ -152,6 +152,9 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/tiles` | GET | no | `{tiles, tailnet}` from the config |
 | `/api/svc/config/<tile>` | GET | tailnet only | Local and remote master revisions, ahead/behind counts, tracked changes, missing tags and a confirmation token |
 | `/api/svc/config/<tile>/<token>` | POST | tailnet only | Recheck the comparison, commit tracked edits as WIP and push master and missing generation tags atomically |
+| `/api/svc/sessions/summary/<tile>` | GET | tailnet only | Working, running and waiting counts for authenticated tiles |
+| `/api/svc/sessions/<tile>` | GET | tailnet only | Recent session metadata and Remote Control status |
+| `/api/svc/sessions/<tile>/<codex or claude>/<uuid>` | POST | tailnet only | One-use terminal launch ticket |
 | `/api/svc/processes/<tile>` | GET | tailnet only | Host CPU counters, RAM, swap, load and process snapshot |
 | `/api/svc/processes/<tile>/<TERM or KILL>/<pid>/<token>` | POST | tailnet only | Signal one process and report whether it exited within 700 ms |
 | `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of all three switch units, capped at 256 KiB |
@@ -175,6 +178,25 @@ revisions, tracked diff and proposed tags. Before committing, the service
 rechecks that token and all three switch units. The push uses explicit object IDs,
 never forces a ref and leaves the switch result alone. Git authentication uses
 the same SSH agent as the automated switch push.
+
+### Agent sessions
+
+The dashboard login protects all three requests. Tile summaries skip the
+authentication challenge if the browser has no credentials. Session requests
+go to `/run/dashboard-sessions.sock` (0600, owned by `svcctl` on Wheatley or
+`remote-control` elsewhere). The socket starts a helper as the primary user.
+`ai-resume --json` lists up to 200 sessions without transcript previews,
+prompt fallbacks or full project paths. Titles and project names can still
+contain sensitive information. Codex's private app-server socket provides
+live thread status. Standalone threads may only appear as recent. A Claude
+registration must match the process start time to contribute a bridge URL.
+
+After confirmation the helper stores only a provider and UUID under the
+user's runtime directory. The new ttyd tab passes a random ticket using
+`?arg=`. The launcher accepts exactly one ticket, consumes it once within
+45 seconds and runs `ai-resume --session`. The picker resolves the original
+directory and resume command on the host. Normal terminal links without a
+ticket still open the persistent herdr workspace.
 
 ### Processes
 
@@ -399,7 +421,7 @@ signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 | Enabled by | Verbs |
 |---|---|
 | `remotePowerOff` | `poweroff`, `reboot` |
-| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `switch-status`, `switch-log`, `config-status`, `config-push TOKEN`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
+| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `switch-status`, `switch-log`, `config-status`, `config-push TOKEN`, `sessions`, `session-ticket TOOL UUID`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
 | `remoteTailscale` | `tailscale-on`, `tailscale-off`, `tailscale-status` |
 | `remoteUnits` | `start`, `stop`, `restart` or `status` `<unit>`, for each listed unit |
 
@@ -415,7 +437,7 @@ allowlist and polkit are each enforced twice: on wheatley and on the target.
 | Menu action login | `svcctl-ssh` keys with `restrict,command=` | Unlisted keys, shells, forwarding and commands outside the dashboard action list |
 | Custom header | `X-Svcctl: 1` | Other websites driving the API |
 | Login on the tailnet only | `geo $dashboard_tailnet`, then 403 in the rewrite phase | The password crossing the LAN in the clear (the dashboard is plain HTTP) |
-| Basic auth | `auth_basic $dashboard_action_realm` on non-GET, config, processes, logs, terminals | Unauthenticated actions |
+| Basic auth | `auth_basic $dashboard_action_realm` on non-GET, config, sessions, processes, logs, terminals | Unauthenticated actions |
 | Allowlist fixed at evaluation | Store JSON passed as `argv` | Naming an arbitrary unit, host or verb |
 | Local polkit | Rules for user `svcctl` | Anything beyond the listed units, switch and reboot |
 | Key pinning | `restrict,command=` | Shells, forwarding, other commands |

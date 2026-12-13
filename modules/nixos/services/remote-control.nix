@@ -87,6 +87,12 @@ let
         fi
         exit 1
         ;;
+      sessions|session-ticket\ *)
+        if [[ $SSH_ORIGINAL_COMMAND == sessions || $SSH_ORIGINAL_COMMAND =~ ^session-ticket\ (codex|claude)\ [a-f0-9-]{36}$ ]]; then
+          exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/agent_sessions.py} "$SSH_ORIGINAL_COMMAND"
+        fi
+        exit 1
+        ;;
       processes) exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/processes.py} processes ;;
       process-signal\ *)
         if [[ $SSH_ORIGINAL_COMMAND =~ ^process-signal\ (TERM|KILL)\ ([1-9][0-9]{0,6})\ ([a-f0-9]{64})$ ]]; then

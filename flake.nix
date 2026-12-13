@@ -168,6 +168,7 @@
               root = ./.;
               fileset = nixpkgs.lib.fileset.unions [
                 ./tests
+                ./modules/home/core/shell/ai/ai-resume.py
                 (nixpkgs.lib.fileset.fileFilter (file: file.hasExt "py") ./modules/nixos/homelab/dashboard)
               ];
             }

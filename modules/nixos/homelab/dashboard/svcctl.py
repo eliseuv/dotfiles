@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
+import agent_sessions
 import config_push
 import host_pages
 import processes
@@ -774,6 +775,38 @@ def config_request(name, token=None):
         return 502, {"error": "Config request unconfirmed. Check the remote before retrying."}
 
 
+def session_request(name, selection=None):
+    target = switchable.get(name)
+    if target is None:
+        return 404, {"error": "Unknown host"}
+    if selection is not None and not agent_sessions.SESSION.fullmatch(selection):
+        return 400, {"error": "Invalid session"}
+    command = "sessions" if selection is None else "session-ticket " + selection
+    try:
+        if target["hosts"]:
+            if not ssh_key:
+                return 503, {"error": "No SSH key configured"}
+            result = remote_any(target["hosts"], command, target["user"], timeout=20)
+            if result.returncode:
+                raise ValueError
+            body = json.loads(result.stdout)
+        else:
+            body = agent_sessions.request(command)
+        if not isinstance(body, dict) or "error" in body:
+            raise ValueError
+        if selection is not None:
+            if not agent_sessions.TICKET.fullmatch(str(body.get("ticket"))):
+                raise ValueError
+            return 200, {"ticket": body["ticket"]}
+        if not isinstance(body.get("sessions"), list) or not isinstance(body.get("services"), dict):
+            raise ValueError
+        return 200, body
+    except (TimeoutError, subprocess.TimeoutExpired):
+        return 504, {"error": "Session discovery timed out. Refresh to retry."}
+    except (ValueError, OSError):
+        return 502, {"error": "Session helper unavailable. Check ai-resume and the host services."}
+
+
 def process_request(name, action=None):
     target = switchable.get(name)
     if target is None:
@@ -854,6 +887,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(*host_pages.get(self.path))
         if not self.guarded():
             return
+        prefix = "/api/svc/sessions/summary/"
+        if self.path.startswith(prefix):
+            status, body = session_request(unquote(self.path[len(prefix):]))
+            if status != 200:
+                return self.reply(status, body)
+            return self.reply(200, {
+                state: sum(row.get("state") == state for row in body["sessions"])
+                for state in ("working", "waiting", "running")
+            })
+        prefix = "/api/svc/sessions/"
+        if self.path.startswith(prefix):
+            return self.reply(*session_request(unquote(self.path[len(prefix):])))
         prefix = "/api/svc/config/"
         if self.path.startswith(prefix):
             return self.reply(*config_request(unquote(self.path[len(prefix):])))
@@ -940,6 +985,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guarded():
             return
         parts = self.path.strip("/").split("/")
+        if len(parts) == 6 and parts[:3] == ["api", "svc", "sessions"]:
+            return self.reply(*session_request(unquote(parts[3]), " ".join(parts[4:])))
         if len(parts) == 5 and parts[:3] == ["api", "svc", "config"]:
             return self.reply(*config_request(unquote(parts[3]), parts[4]))
         if len(parts) == 7 and parts[:3] == ["api", "svc", "processes"]:

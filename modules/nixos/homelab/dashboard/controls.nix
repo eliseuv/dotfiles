@@ -295,6 +295,7 @@ let
       ./host_pages.py
       ./processes.py
       ./config_push.py
+      ./agent_sessions.py
     ];
   };
 
@@ -539,7 +540,22 @@ in
           ${passwords}
         '';
       };
-      # Process lists and switch output require login even for reads.
+      # Session and process lists, Git state and switch output require login even for reads.
+      # A passive tile refresh must not pop up a login prompt.
+      "/api/svc/sessions/summary/" = {
+        proxyPass = upstream;
+        extraConfig =
+          tailnetOnlyApi
+          + basicAuth
+          + ''
+            if ($http_authorization = "") { return 403; }
+            add_header Cache-Control no-store always;
+          '';
+      };
+      "/api/svc/sessions/" = {
+        proxyPass = upstream;
+        extraConfig = tailnetOnlyApi + basicAuth + "add_header Cache-Control no-store always;";
+      };
       "/api/svc/config/" = {
         proxyPass = upstream;
         extraConfig = tailnetOnlyApi + basicAuth + "add_header Cache-Control no-store always;";
