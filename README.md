@@ -379,16 +379,20 @@ require the updated host-report on remote hosts.
 
 **System + home** uses the existing dashboard login and rebases local commits onto
 master before building, activating, and switching Home Manager. Uncommitted
-changes to tracked files are first committed as a `wip:` commit, kept for you
-to amend or squash; a checkout on any branch but master is refused, and a
-rebase conflict aborts the switch with the tree as it was. Each switched
-generation is tagged `<host>-<generation>` like `just commit-gen` does; the
-service has no GitHub credential, so it exports the raw tag object to
-`/var/lib/dotfiles-switch/tags` instead of pushing it. wheatley collects those
-from every host with a switch tile (`tag-collect`: after each switch it
-starts, and every 15 min) and pushes them with the git hub's key
-(`tag-publish`), unchanged, so a later `git push` from the host
-(`push.followTags` is set) finds the tag already there. The page shows the stage a switch is
+changes to tracked files are first committed as a `wip:` commit. The service
+refuses other branches and aborts a conflicting rebase. After a successful
+system and Home Manager switch, the host attempts to push **all commits up
+to the switched revision, including WIP commits**, to `origin/master` along
+with the generation tag `<host>-<generation>`. The push is atomic and never
+forced. The service uses the primary user's existing SSH credentials and
+gives up after 30 seconds. A failed push leaves the switch successful and
+appears separately on the tile and host page. Check **View switch output**
+for Git's error.
+
+Hosts also export the raw tag object to `/var/lib/dotfiles-switch/tags`.
+Wheatley collects missing tags after switches and every 15 minutes. Its
+publisher can publish a tag once its commit is on GitHub.
+The page shows the stage a switch is
 at and, when one fails, the stage and reason. `just system-switch`,
 `system-boot` and `system-test` refuse to run while a dashboard switch is in
 progress. **Home only** does the same pull, then switches every user's

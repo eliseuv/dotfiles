@@ -541,6 +541,7 @@
         bar.dataset.state === state &&
         (bar.dataset.switch || "") === switchState &&
         (bar.dataset.switchReason || "") === switchReason &&
+        (bar.dataset.push || "") === (switchDetail.push || "") &&
         (bar.dataset.switchResult || "") === (switchDetail.result || "") &&
         (bar.dataset.finished || "") === finished &&
         (bar.dataset.switchKind || "") === (switchDetail.kind || "") &&
@@ -552,6 +553,7 @@
       bar.dataset.state = state;
       bar.dataset.switch = switchState;
       bar.dataset.switchReason = switchReason;
+      bar.dataset.push = switchDetail.push || "";
       bar.dataset.switchResult = switchDetail.result || "";
       bar.dataset.finished = finished;
       bar.dataset.switchKind = switchDetail.kind || "";
@@ -575,7 +577,8 @@
       const update = homeRun ? "Home update" : "System + home update";
       switching.title = [finished, switchReason].filter(Boolean).join(" · ");
       if (succeeded) {
-        switching.textContent = `${update} succeeded${finished ? " · " + finished : ""}`;
+        const push = switchDetail.push === "failed" ? " · push failed" : switchDetail.push === "success" ? " · pushed" : "";
+        switching.textContent = `${update} succeeded${push}${finished ? " · " + finished : ""}`;
       } else if (switchState === "failed") {
         switching.textContent = `${update} failed${switchDetail.stage ? " · " + switchDetail.stage : ""}`;
         const reason = document.createElement("span");

@@ -297,6 +297,8 @@ html.dark .svcctl-ports-row button {
 .svcctl[data-switch="failed"] .svcctl-switch-status { color: #b7233e; }
 html.dark .svcctl[data-switch="idle"][data-switch-result="success"] .svcctl-switch-status { color: #34d399; }
 html.dark .svcctl[data-switch="failed"] .svcctl-switch-status { color: #ff7e8f; }
+.svcctl[data-switch="idle"][data-switch-result="success"][data-push="failed"] .svcctl-switch-status { color: #975100; }
+html.dark .svcctl[data-push="failed"][data-switch-result="success"] .svcctl-switch-status { color: #ffab37; }
 .svcctl-switch-status span {
   display: -webkit-box;
   -webkit-line-clamp: 2;

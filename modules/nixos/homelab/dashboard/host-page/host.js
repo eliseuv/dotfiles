@@ -158,7 +158,7 @@
       unit: "dotfiles-switch",
       label: "System + home",
       noun: "switch",
-      confirm: (tile) => `Commit any uncommitted changes on ${tile}, rebase onto origin/master, build and switch?`,
+      confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch? On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
     },
     home: {
@@ -308,6 +308,13 @@
       outcome = "success";
       heading = `${label} succeeded`;
       reason = detail.tag ? `Generation tagged ${detail.tag}.` : "";
+      if (detail.push === "success") reason += detail.tag
+        ? " Pushed to origin." : "Master pushed to origin without a generation tag.";
+      if (detail.push === "failed") {
+        heading += " · push failed";
+        reason += " Could not push to origin. Check the switch output for Git’s error.";
+      }
+      reason = reason.trim();
     } else if (state === "idle") {
       heading = "No confirmed update result";
       reason = "The switch service is idle. No completed result was reported.";
@@ -325,7 +332,9 @@
     const hasRun = live || outcome === "failed" || outcome === "success";
     document.getElementById("run-time").textContent = hasRun && timestamp
       ? `${live ? "Started" : "Finished"} ${date(timestamp)}` : "";
-    document.getElementById("inspect").hidden = outcome !== "failed" && !live;
+    const pushFailed = outcome === "success" && detail.push === "failed";
+    activity.classList.toggle("push-failed", pushFailed);
+    document.getElementById("inspect").hidden = outcome !== "failed" && !live && !pushFailed;
     renderStages(hasRun ? state : "unknown");
   };
 

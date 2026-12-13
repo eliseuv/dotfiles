@@ -353,6 +353,7 @@ pre.error {
   background: color-mix(in srgb, var(--accent) 6%, var(--card-bg));
 }
 #activity[data-outcome="success"] { --accent: rgb(var(--green)); }
+#activity.push-failed { --accent: rgb(var(--portal-orange)); }
 #activity[data-outcome="switching"] { --accent: rgb(var(--portal-blue)); }
 #activity:is([data-outcome="failed"], [data-outcome="request-error"]) { --accent: rgb(var(--red)); }
 #outcome { color: var(--accent); font-size: 1.45rem; }
