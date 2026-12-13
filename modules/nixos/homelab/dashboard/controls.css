@@ -314,17 +314,23 @@ html.dark .svcctl-ports-row button {
 .svcctl-actions {
   display: grid;
   flex-basis: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(30%, 1fr));
   grid-auto-rows: 1fr;
   gap: 0.35rem;
 }
 
-.svcctl-actions:has(> :nth-child(4):last-child) {
+.svcctl-actions > :is(:disabled, [aria-disabled="true"]),
+.svcctl-actions:not(:has(> :is(:enabled, a[href]))) {
+  display: none;
+}
+
+/* Keep four available actions in two balanced rows, even with hidden siblings. */
+.svcctl-actions:has(> :nth-child(4 of :enabled, a[href]):nth-last-child(1 of :enabled, a[href])) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @container host (width < 15rem) {
-  .svcctl-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .svcctl-actions { grid-template-columns: repeat(auto-fit, minmax(45%, 1fr)); }
 }
 
 .svcctl-actions > :is(a, button) {
