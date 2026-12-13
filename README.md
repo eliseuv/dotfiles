@@ -334,8 +334,9 @@ tailnet or `wheatley.local` on the LAN).
 
 ### Host processes
 
-Open **Processes** on a NixOS host tile over Tailscale and sign in with the
-dashboard login. Use **Change host** to move between machines. The existing
+Open **Processes** on an online NixOS host tile over Tailscale and sign in with the
+dashboard login. If the host goes offline, the view returns to **Overview**.
+Use **Change host** to move between machines. The existing
 **Tasks** panel still shows Wheatley's usage by service.
 
 The process view samples every three seconds while visible. CPU needs two

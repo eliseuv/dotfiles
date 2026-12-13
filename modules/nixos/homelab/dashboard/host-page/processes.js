@@ -185,6 +185,7 @@ function createProcessView(el, duration, headers) {
   });
   return {
     refresh,
+    clearSnapshot,
     show(name) {
       tile = name;
       if (panel.open) panel.close();

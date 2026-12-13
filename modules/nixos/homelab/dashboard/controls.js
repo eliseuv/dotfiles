@@ -297,13 +297,17 @@
     return element;
   };
 
-  const pageLink = (name, icon, label, hash = "") => {
+  const pageLink = (name, icon, label) => {
     const element = document.createElement("a");
     element.className = `svcctl-${icon}`;
-    element.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}${hash}`;
+    if (icon === "config") {
+      element.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}`;
+      element.title = `Open updates and generation history for ${name}`;
+    } else {
+      element.setAttribute("role", "link");
+    }
     element.dataset.label = label;
     element.setAttribute("aria-label", `${label} on ${name}`);
-    element.title = hash ? `Processes on ${name}` : `Open updates and generation history for ${name}`;
     element.innerHTML = iconSvg(icon);
     element.addEventListener("click", (event) => event.stopPropagation());
     return element;
@@ -443,7 +447,7 @@
       actions.append(button(name, "restart", "restart"), button(name, "run", "play"));
     }
     if (kinds.config) {
-      actions.append(pageLink(name, "config", "Updates"), pageLink(name, "processes", "Processes", "#processes"));
+      actions.append(pageLink(name, "config", "Updates"), pageLink(name, "processes", "Processes"));
     }
     if (kinds.ports) actions.append(portsButton(name, menu));
     if (kinds.switch) actions.append(button(name, "home-switch", "home"), button(name, "switch", "download"));
@@ -570,6 +574,16 @@
         const link = bar.querySelector(".svcctl-config");
         bar.querySelector(".svcctl-deployment").textContent = deployment;
         link.setAttribute("aria-label", `${name} updates ${deployment}`);
+        const processes = bar.querySelector(".svcctl-processes");
+        if (state === "up") {
+          processes.href = link.href + "#processes";
+          processes.removeAttribute("aria-disabled");
+          processes.title = `Processes on ${name}`;
+        } else {
+          processes.removeAttribute("href");
+          processes.setAttribute("aria-disabled", "true");
+          processes.title = `Processes require ${name} to be online`;
+        }
       }
       const words = kinds.unit ? {} : { up: "Online", down: "Offline" };
       bar.querySelector(".svcctl-state").textContent =

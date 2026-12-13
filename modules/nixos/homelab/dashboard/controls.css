@@ -59,7 +59,7 @@ html.dark .svcctl a {
 }
 
 .svcctl button:hover:not(:disabled),
-.svcctl a:hover {
+.svcctl a[href]:hover {
   box-shadow: 0 0 0 1px rgb(var(--portal-orange));
 }
 
@@ -68,6 +68,7 @@ html.dark .svcctl a {
   box-shadow: 0 0 0 1px rgb(var(--portal-blue));
 }
 
+.svcctl a[aria-disabled="true"],
 .svcctl button:disabled {
   opacity: 0.35;
   cursor: default;
