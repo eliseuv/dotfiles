@@ -404,6 +404,14 @@ before pushing and refuses stale confirmations. If Git rejects the push
 after the WIP commit, that commit stays local for a retry. Deploy the
 updated host configuration on Wheatley and the target host to enable this.
 
+On Wheatley, GLaDOS and Chell, `my.services.dotfilesSwitch.allowPrimaryUserTest`
+lets the primary user run `systemctl start dotfiles-system-test.service`
+without a password. This grants effective root access through the editable
+checkout. Polkit checks the account, unit and start action. The agent
+agreement requires direct approval for each run and retry, and Codex has
+a prompt rule for the command. Other processes running as the primary user
+can start the unit without that conversation.
+
 In **History**, search by number, revision, version or status. Expand a row
 to see changes since the preceding kept generation. **Filter in Compare**
 opens those changes with package search and change filters. In **Compare**,

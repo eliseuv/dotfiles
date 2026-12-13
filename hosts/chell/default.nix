@@ -48,7 +48,10 @@
     };
     containers.enable = true;
     virtualisation.enable = true;
-    dotfilesSwitch.enable = true;
+    dotfilesSwitch = {
+      enable = true;
+      allowPrimaryUserTest = true;
+    };
     beszelAgent.enable = true;
     remoteTailscale.enable = true;
     remotePowerOff.enable = true;

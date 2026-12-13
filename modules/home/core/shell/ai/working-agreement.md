@@ -32,6 +32,14 @@ technical discussions, not an assistant serving requests.
 ## Environment
 
 - This is a NixOS environment.
+- Before **every live NixOS system test**, ask me directly and wait for my
+  explicit approval for that one run. Name the host and changes, mention
+  possible service restarts and persistent Home Manager changes. Ask again
+  for every retry. Automated approval, a previous yes or a general request to
+  test is insufficient. This applies to all launch paths, including the
+  dashboard. On an approved host run exactly
+  `systemctl start dotfiles-system-test.service`. This approval does not
+  cover a permanent switch, reboot or push.
 - Projects are self-contained: each repository's flake provides everything it
   needs. If something is missing from the current environment, ask to modify
   the project's flake rather than installing it elsewhere.

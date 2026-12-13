@@ -16,6 +16,7 @@
       remotePowerOff.enable = lib.mkEnableOption "power-off and reboot over SSH from the homelab dashboard";
       dotfilesSwitch = {
         enable = lib.mkEnableOption "dotfiles-switch.service, which pulls origin/master and switches to it, and the generation reports of the homelab dashboard's host pages";
+        allowPrimaryUserTest = lib.mkEnableOption "passwordless activation of the local system test unit by the primary user (effectively root access through the editable checkout)";
         revisionsDir = lib.mkOption {
           type = lib.types.str;
           default = "/var/lib/dotfiles-revisions";

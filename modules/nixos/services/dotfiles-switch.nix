@@ -312,6 +312,21 @@ in
 
   config = lib.mkIf config.my.services.dotfilesSwitch.enable {
 
+    # The test activates the user's checkout as root. Only opt in on hosts
+    # where the primary user is already trusted to administer the machine.
+    security.polkit.extraConfig = lib.mkIf config.my.services.dotfilesSwitch.allowPrimaryUserTest ''
+      polkit.addRule(function (action, subject) {
+        if (
+          action.id == "org.freedesktop.systemd1.manage-units" &&
+          subject.user == ${builtins.toJSON user} &&
+          action.lookup("unit") == "${units.test}.service" &&
+          action.lookup("verb") == "start"
+        ) {
+          return polkit.Result.YES;
+        }
+      });
+    '';
+
     # Written by the primary user (here and by hand), read by anyone:
     # host-report runs as remote-control, or as svcctl on the dashboard host.
     systemd.tmpfiles.rules = [ "d ${revisionsDir} 0755 ${user} - -" ];
