@@ -246,8 +246,8 @@ li.service:is([data-name="Wheatley"], [data-name="Companion Cube"], [data-name="
   animation: host-fade 2.4s ease-in-out infinite alternate;
 }
 
-li.service:is([data-name="Wheatley"], [data-name="Companion Cube"], [data-name="GLaDOS"], [data-name="Chell"]) .svcctl:is([data-state="up"], [data-state="waking"], [data-state="rebooting"], [data-state="shutting-down"]) .svcctl-state {
-  color: rgb(var(--host-accent));
+li.service:is([data-name="Wheatley"], [data-name="Companion Cube"], [data-name="GLaDOS"], [data-name="Chell"]) .svcctl:is([data-state="up"], [data-state="waking"], [data-state="rebooting"], [data-state="shutting-down"]) .svcctl-state::before {
+  background: rgb(var(--host-accent));
 }
 
 li.service:is([data-name="Wheatley"], [data-name="Companion Cube"], [data-name="GLaDOS"], [data-name="Chell"]) .svcctl button:hover:not(:disabled),

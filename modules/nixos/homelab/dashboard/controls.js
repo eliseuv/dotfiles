@@ -266,6 +266,7 @@
       '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>',
     config: '<path d="M10.2 4.6L10.4 1.6L13.6 1.6L13.8 4.6L15.9 5.5L18.2 3.6L20.4 5.8L18.5 8.1L19.4 10.2L22.4 10.4L22.4 13.6L19.4 13.8L18.5 15.9L20.4 18.2L18.2 20.4L15.9 18.5L13.8 19.4L13.6 22.4L10.4 22.4L10.2 19.4L8.1 18.5L5.8 20.4L3.6 18.2L5.5 15.9L4.6 13.8L1.6 13.6L1.6 10.4L4.6 10.2L5.5 8.1L3.6 5.8L5.8 3.6L8.1 5.5z"/><circle cx="12" cy="12" r="3"/>',
+    processes: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
     socket: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 8v4M15 8v4M9 17h6"/>',
   };
 
@@ -296,15 +297,14 @@
     return element;
   };
 
-  // A link rather than a button so it opens like one (middle click); in
-  // place, as the page leads back here.
-  const configLink = (name) => {
+  const pageLink = (name, icon, label, hash = "") => {
     const element = document.createElement("a");
-    element.className = "svcctl-config";
-    element.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}`;
-    element.title = `Open updates and generation history for ${name}`;
-    element.innerHTML = iconSvg("config");
-    element.append("Updates", document.createElement("span"));
+    element.className = `svcctl-${icon}`;
+    element.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}${hash}`;
+    element.dataset.label = label;
+    element.setAttribute("aria-label", `${label} on ${name}`);
+    element.title = hash ? `Processes on ${name}` : `Open updates and generation history for ${name}`;
+    element.innerHTML = iconSvg(icon);
     element.addEventListener("click", (event) => event.stopPropagation());
     return element;
   };
@@ -420,29 +420,36 @@
     const state = document.createElement("span");
     state.className = "svcctl-state";
     bar.append(state);
+    if (kinds.config) {
+      const deployment = document.createElement("span");
+      deployment.className = "svcctl-deployment";
+      bar.append(deployment);
+    }
     const switching = document.createElement("span");
     switching.className = "svcctl-switch-status";
     switching.hidden = true;
     switching.setAttribute("role", "status");
     bar.append(switching);
+    let actions = bar;
+    if (tiles[name].host || kinds.config) {
+      bar.classList.add("svcctl-host");
+      actions = document.createElement("div");
+      actions.className = "svcctl-actions";
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", `${name} controls`);
+      bar.append(actions);
+    }
     if (kinds.unit) {
-      bar.append(button(name, "restart", "restart"), button(name, "run", "play"));
+      actions.append(button(name, "restart", "restart"), button(name, "run", "play"));
     }
-    if (kinds.ports) bar.append(portsButton(name, menu));
     if (kinds.config) {
-      const updates = configLink(name);
-      const processes = document.createElement("a");
-      processes.className = "svcctl-processes";
-      processes.href = updates.href + "#processes";
-      processes.textContent = "Processes";
-      processes.setAttribute("aria-label", `Processes on ${name}`);
-      processes.addEventListener("click", event => event.stopPropagation());
-      bar.append(updates, processes);
+      actions.append(pageLink(name, "config", "Updates"), pageLink(name, "processes", "Processes", "#processes"));
     }
-    if (kinds.switch) bar.append(button(name, "home-switch", "home"), button(name, "switch", "download"));
-    if (kinds.tailscale) bar.append(button(name, "tailscale", "link"));
-    if (kinds.reboot) bar.append(button(name, "reboot", "restart"));
-    if (kinds.wake) bar.append(button(name, "power", "power"));
+    if (kinds.ports) actions.append(portsButton(name, menu));
+    if (kinds.switch) actions.append(button(name, "home-switch", "home"), button(name, "switch", "download"));
+    if (kinds.tailscale) actions.append(button(name, "tailscale", "link"));
+    if (kinds.reboot) actions.append(button(name, "reboot", "restart"));
+    if (kinds.wake) actions.append(button(name, "power", "power"));
     return bar;
   };
 
@@ -561,17 +568,12 @@
       if (kinds.config) {
         bar.dataset.deployment = deployment;
         const link = bar.querySelector(".svcctl-config");
-        link.querySelector("span").textContent = deployment;
+        bar.querySelector(".svcctl-deployment").textContent = deployment;
         link.setAttribute("aria-label", `${name} updates ${deployment}`);
       }
-      // Hosts read off, or the ping and uptime alone when up (the readings
-      // already say so); units their systemd state; anything in between shows
-      // as is. controls.css uppercases it.
-      const words = kinds.unit ? {} : { up: "on", down: "off" };
+      const words = kinds.unit ? {} : { up: "Online", down: "Offline" };
       bar.querySelector(".svcctl-state").textContent =
-        !kinds.unit && state === "up" && ping
-          ? ping.slice(" · ".length)
-          : (words[state] || state) + ping;
+        (words[state] || state) + ping + (away ? " · Away from LAN" : "");
       const switching = bar.querySelector(".svcctl-switch-status");
       switching.hidden = !succeeded && switchState !== "switching" && switchState !== "failed";
       const update = switchDetail.kind === "test" ? "System test + home" :
@@ -609,13 +611,13 @@
           state === "shutting-down" ||
           state === "rebooting";
         power.title = away ? `${name} is away from the LAN` : up ? `Power off ${name}` : `Wake ${name}`;
-        power.dataset.label = up && has(name, "poweroff") ? "Off" : "Wake";
+        power.dataset.label = up && has(name, "poweroff") ? "Power off" : "Wake";
       }
       if (kinds.tailscale) {
         bar.dataset.tailscale = tailscaleState;
         const element = bar.querySelector(".svcctl-tailscale");
         element.disabled = state !== "up" || tailscaleState === "unknown";
-        element.dataset.label = `Tail ${tailscaleState === "unknown" ? "?" : tailscaleState}`;
+        element.dataset.label = `Tailnet ${tailscaleState === "unknown" ? "?" : tailscaleState}`;
         element.title =
           tailscaleState === "on" ? `Turn Tailscale off on ${name}` : `Turn Tailscale on on ${name}`;
       }

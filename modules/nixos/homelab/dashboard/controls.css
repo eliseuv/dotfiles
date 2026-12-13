@@ -82,6 +82,10 @@ html.dark .svcctl a {
 
 
 .svcctl[data-switch="switching"] .svcctl-switch-status {
+  color: #066799;
+}
+
+html.dark .svcctl[data-switch="switching"] .svcctl-switch-status {
   color: rgb(var(--host-accent, var(--portal-blue)));
 }
 
@@ -135,7 +139,11 @@ li.service:has(.svcctl[data-switch="switching"]) .service-icon::after {
 
 /* Lit while Tailscale is on, dim while it's off. */
 .svcctl[data-tailscale="on"] button.svcctl-tailscale {
-  color: rgb(16 185 129);
+  color: #087451;
+}
+
+html.dark .svcctl[data-tailscale="on"] button.svcctl-tailscale {
+  color: #34d399;
 }
 
 /* The ports menu, in flow below the bar: one row per open port, with a stop
@@ -269,30 +277,74 @@ html.dark .svcctl-ports-row button {
   box-shadow: 0 0 0 1px rgb(var(--portal-orange));
 }
 
-.svcctl:has(.svcctl-config) { flex-wrap: wrap; }
-.svcctl a.svcctl-config {
-  display: flex;
-  align-items: center;
+/* Status can wrap independently of the action grid, including on hosts
+   without a generation report. Size the grid to the card, not the screen. */
+.svcctl-host {
+  container: host / inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  flex-wrap: wrap;
   gap: 0.45rem;
-  order: 1;
-  flex-basis: 100%;
-  min-height: 2.5rem;
-  padding-inline: 0.65rem;
-  font: 500 0.9rem var(--font-body);
-}
-.svcctl .svcctl-config svg { margin: 0; }
-.svcctl-config span {
-  margin-left: auto;
-  text-align: right;
-  font: 0.75rem var(--font-mono);
-}
-
-.svcctl:has(.svcctl-config) .svcctl-switch-status {
-  flex-basis: 100%;
-  order: 1;
-  font: 500 0.85rem/1.4 var(--font-body);
+  padding: 0.5rem;
   overflow-wrap: anywhere;
 }
+
+.svcctl-host[data-state] .svcctl-state {
+  flex: auto;
+  color: inherit;
+}
+
+.svcctl-host .svcctl-state::before {
+  content: "";
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: rgb(var(--color-400));
+}
+
+.svcctl-deployment:empty { display: none; }
+.svcctl-host .svcctl-switch-status {
+  flex-basis: 100%;
+  font: 500 0.85rem/1.4 var(--font-body);
+}
+
+.svcctl-actions {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.35rem;
+}
+
+.svcctl-actions:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container host (width < 15rem) {
+  .svcctl-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.svcctl-actions > :is(a, button) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0.35rem 0.1rem;
+  font: 500 0.75rem/1.2 var(--font-body);
+}
+
+.svcctl-actions > [data-label]::after { content: attr(data-label); }
+.svcctl-actions > :is(a, button) svg { width: 1rem; height: 1rem; }
+.svcctl-actions > :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
 .svcctl[data-switch="idle"][data-switch-result="success"] .svcctl-switch-status { color: #087451; }
 .svcctl[data-switch="failed"] .svcctl-switch-status { color: #b7233e; }
 html.dark .svcctl[data-switch="idle"][data-switch-result="success"] .svcctl-switch-status { color: #34d399; }
@@ -304,10 +356,4 @@ html.dark .svcctl[data-push="failed"][data-switch-result="success"] .svcctl-swit
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-.svcctl a.svcctl-processes {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2rem;
-  font: 500 0.85rem var(--font-body);
 }
