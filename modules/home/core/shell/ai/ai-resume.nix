@@ -4,9 +4,10 @@
 # are used rather than pinning a second copy into this closure.
 { lib, pkgs, ... }:
 let
+  python = pkgs.python3.withPackages (ps: [ ps.websocket-client ]);
   aiResume = pkgs.writeShellScriptBin "ai-resume" ''
     export PATH=${lib.makeBinPath [ pkgs.fzf ]}:$PATH
-    exec ${pkgs.python3}/bin/python3 -I ${./ai-resume.py} "$@"
+    exec ${python}/bin/python3 -I ${./ai-resume.py} "$@"
   '';
 in
 {
