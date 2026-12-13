@@ -4,9 +4,9 @@
 # commits onto it, builds and activates this host's system, then switches the
 # primary user's home through the Justfile, as them, and every other user's
 # of this host from root, through sudo. Like `just system-switch` it tags the
-# generation, but pushes nothing: it has no GitHub credential, so it exports
-# the tag for the dashboard host to publish (see `finish`). Unlike it, it
-# doesn't collect garbage.
+# generation and attempts a push after success. The dashboard host can
+# publish missing tags if the host has no push access (see `finish`).
+# Unlike the Justfile it doesn't collect garbage.
 #
 # Builds, git and Home Manager run as the primary user in their own checkout;
 # only activation and becoming the other users run as root, through systemd's
@@ -110,6 +110,10 @@ let
 
   build = pkgs.writeShellScript "dotfiles-switch-build" ''
     set -euo pipefail
+    # Pin the revision before the long build. Later local commits must not
+    # get published by this run.
+    [ "$(git symbolic-ref --quiet HEAD)" = refs/heads/master ] || exit 1
+    git rev-parse --verify refs/heads/master > "$RUNTIME_DIRECTORY/revision"
     nix build --out-link ${systemLink} \
       ".#nixosConfigurations.${config.my.host.name}.config.system.build.toplevel"
   '';
@@ -124,19 +128,18 @@ let
     exec "$system/bin/switch-to-configuration" switch
   '';
 
-  # The pull committed any uncommitted changes, so HEAD is what was built.
+  # Use the same revision for the report, generation tag and push.
   record = pkgs.writeShellScript "dotfiles-switch-record" ''
     set -euo pipefail
     system=$(basename "$(readlink -f ${systemLink})")
-    git rev-parse HEAD > ${revisionsDir}/"''${system%%-*}"
+    cat "$RUNTIME_DIRECTORY/revision" > ${revisionsDir}/"''${system%%-*}"
   '';
 
   # After every run, successful or not: tags the generation when the system
   # built in this run is the profile (never for a home switch, which builds
   # none: its RuntimeDirectory has no system link), which a failed activation can leave it
-  # as too. The unit has no GitHub credential, so rather than push the tag it
-  # exports the raw tag object to `tagsDir`, for the remote-control `tags`
-  # verb to hand to whatever publishes it. Publishing that exact object keeps
+  # as too. Always export the raw tag object to `tagsDir` for the
+  # remote-control `tags` verb. Publishing that exact object keeps
   # its SHA, so a later `push --follow-tags` from this checkout is a no-op
   # rather than an `already exists` rejection. The newest `keepTags` stay.
   # Then completes the run's status.
@@ -144,9 +147,10 @@ let
     set -uo pipefail
     dir=$STATE_DIRECTORY
     tag=""
+    revision=$(cat "$RUNTIME_DIRECTORY/revision" 2>/dev/null)
     built=$(readlink -f ${systemLink} 2>/dev/null)
-    if [ -n "$built" ] && [ "$(readlink -f /nix/var/nix/profiles/system)" = "$built" ] \
-      && tagged=$(${lib.getExe pkgs.just} tag-gen); then
+    if [ "$SWITCH_KIND" = system ] && [ -n "$built" ] && [ "$(readlink -f /nix/var/nix/profiles/system)" = "$built" ] \
+      && tagged=$(SWITCH_REVISION="$revision" ${lib.getExe pkgs.just} tag-gen); then
       read -r tag outcome <<<"$tagged"
       echo "dotfiles-switch: $tag $outcome"
       mkdir -p ${tagsDir}
@@ -160,6 +164,26 @@ let
     fi
 
     result=''${SERVICE_RESULT:-unknown}
+    push=""
+    if [ "$result" = success ] && [ "$SWITCH_KIND" = system ] && [ -n "$revision" ]; then
+      # Use the primary user's existing agent. A missing key, diverged master
+      # or unreachable remote must not turn a successful switch into a failure.
+      export SSH_AUTH_SOCK="/run/user/$UID/gnupg/S.gpg-agent.ssh"
+      export GIT_TERMINAL_PROMPT=0
+      export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=8"
+      refs=("$revision:refs/heads/master")
+      if [ -n "$tag" ]; then
+        refs+=("refs/tags/$tag:refs/tags/$tag")
+      fi
+      echo "dotfiles-switch: pushing ''${refs[*]} to origin"
+      if timeout --kill-after=5s 30s git push --atomic --no-follow-tags origin "''${refs[@]}"; then
+        push=success
+        echo "dotfiles-switch: push to origin succeeded"
+      else
+        push=failed
+        echo "dotfiles-switch: push to origin failed, switch succeeded" >&2
+      fi
+    fi
     message=""
     if [ "$result" != success ]; then
       # The step's own reason, else the first error nix or git gave (an
@@ -174,8 +198,8 @@ let
       'select(.invocation == $run)' "$dir/status.json" 2>/dev/null)
     [ -n "$status" ] || status=$(jq --null-input --compact-output --arg run "$INVOCATION_ID" '{invocation: $run}')
     jq --null-input --argjson status "$status" --arg result "$result" \
-      --arg message "''${message:0:500}" --arg tag "$tag" --argjson now "$(date +%s)" \
-      '$status + {result: $result, message: ($message | if . == "" then null end), tag: ($tag | if . == "" then null end), finished_at: $now}' \
+      --arg push "$push" --arg message "''${message:0:500}" --arg tag "$tag" --argjson now "$(date +%s)" \
+      '$status + {result: $result, push: ($push | if . == "" then null end), message: ($message | if . == "" then null end), tag: ($tag | if . == "" then null end), finished_at: $now}' \
       > "$dir/status.json.new"
     mv --force "$dir/status.json.new" "$dir/status.json"
   '';
@@ -223,6 +247,7 @@ let
         pkgs.bash
         pkgs.coreutils
         pkgs.git
+        pkgs.openssh
         pkgs.jq
         pkgs.nh
         # For the Justfile's tag-gen.
@@ -247,7 +272,7 @@ let
           steps
           ++ [ "${stage} home ${lib.getExe pkgs.just} home-switch-self" ]
           ++ lib.optional (otherUsers != [ ]) "+${stage} home-others ${homeSwitchOthers}";
-        # `-`: tagging never turns a switch into a failure.
+        # `-`: tagging and pushing never turn a switch into a failure.
         ExecStopPost = "-${finish}";
       };
     };

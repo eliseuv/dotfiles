@@ -1,9 +1,7 @@
-# Publishes every switch host's generation tags to GitHub. dotfiles-switch
-# can't push them (it has no GitHub credential), so it exports each tag's raw
-# object (services/dotfiles-switch.nix), and this host collects and pushes
-# them. Publishing the exact object keeps the tag's SHA, so the host's own
-# later `push --follow-tags` of it is a no-op rather than an `already exists`
-# rejection.
+# Fallback for switch hosts without push access. Every host exports each
+# generation tag's raw object (services/dotfiles-switch.nix), and this host
+# collects and publishes missing tags. Publishing the exact object keeps the
+# same SHA for subsequent pushes from either side.
 #
 # Split across two users so neither holds both keys, the way git-hub.nix
 # splits receiving from forwarding:

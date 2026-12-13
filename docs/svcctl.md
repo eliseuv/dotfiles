@@ -262,7 +262,8 @@ A switch runs as `dotfiles-switch.service` or `dotfiles-home-switch.service`
 on its host. Both share one status, so svcctl tracks them as one switch.
 `switch-status` prints `{ActiveState, Result, InvocationID, last}`, where
 `last` is the status the unit keeps of its latest run: the stage it reached,
-its result, the reason it failed, and the generation's tag.
+its result, the reason it failed, the generation's tag and the independent
+`push` outcome (`success`, `failed` or null when no push was attempted).
 
 - **Telling runs apart.** `start --no-block` returns before the run begins,
   and until it does, the unit still shows the run before. So svcctl records
@@ -277,7 +278,7 @@ its result, the reason it failed, and the generation's tag.
   prints two lines instead. These say neither the run nor its detail, and are
   trusted after the grace period.
 - **Tags.** When a remote switch ends, svcctl starts `$SVCCTL_TAG_COLLECT`
-  (`tags.nix`), which publishes the generation tag the switch exported.
+  (`tags.nix`), which publishes missing generation tags as a fallback.
 
 ## Actions
 

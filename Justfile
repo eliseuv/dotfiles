@@ -42,7 +42,7 @@ bump-aven:
 
 # Tag HEAD as the current generation, `<host>-<generation>`, and print the
 # tag's name and whether it was `created` or already `exists`. Shared with
-# dotfiles-switch.service, which only pushes the tag.
+# dotfiles-switch.service, which supplies the revision it built.
 [private]
 tag-gen:
     #!/usr/bin/env bash
@@ -54,7 +54,7 @@ tag-gen:
         # re-runs this; the generation is already tagged, so no-op.
         echo "$tag exists"
     else
-        git tag --annotate "$tag" \
+        git tag --annotate "$tag" "${SWITCH_REVISION:-HEAD}" \
             --message "$(hostname) @ ${gen}" \
             --message "$(ls -dv1 /nix/var/nix/profiles/system-*-link | tail -2 | xargs -r nvd diff)"
         echo "$tag created"
