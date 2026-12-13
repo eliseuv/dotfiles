@@ -76,6 +76,12 @@ let
         ${switchStatus}
         exec ${systemctl} start --no-block ${homeSwitchUnit}
         ;;
+      config-status|config-push\ *)
+        if [[ $SSH_ORIGINAL_COMMAND == config-status || $SSH_ORIGINAL_COMMAND =~ ^config-push\ [a-f0-9]{64}$ ]]; then
+          exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/config_push.py} "$SSH_ORIGINAL_COMMAND"
+        fi
+        exit 1
+        ;;
       processes) exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/processes.py} processes ;;
       process-signal\ *)
         if [[ $SSH_ORIGINAL_COMMAND =~ ^process-signal\ (TERM|KILL)\ ([1-9][0-9]{0,6})\ ([a-f0-9]{64})$ ]]; then

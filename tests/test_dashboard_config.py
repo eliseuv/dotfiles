@@ -1,0 +1,164 @@
+"""Test the host Git operations using a disposable file-only origin."""
+
+import contextlib
+import fcntl
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from test_dashboard_hosts import definitions
+
+config = definitions("svcctl.py")["config_push"]
+
+
+class ConfigPush(TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(contextlib.chdir(root))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": "/dev/null",
+                    "GIT_ALLOW_PROTOCOL": "file",
+                    "HOME": str(root),
+                },
+            )
+        )
+        self.git("init", "-q", "--bare", "--initial-branch=master", "remote.git")
+        self.git("init", "-q", "--initial-branch=master", "host")
+        self.enterContext(contextlib.chdir(root / "host"))
+        self.git("config", "user.name", "Test")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "push.followTags", "true")
+        self.git("remote", "add", "origin", str(root / "remote.git"))
+        Path("config").write_text("original\n")
+        self.git("add", "config")
+        self.git("commit", "-qm", "base")
+        self.git("push", "-q", "origin", "master")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], text=True).strip()
+
+    def compare(self):
+        return config.compare("host")[0]
+
+    def test_tracked_edits_and_host_tags_only(self):
+        self.assertTrue(self.compare()["blocked"])
+        self.git("commit", "--allow-empty", "-qm", "local")
+        for name in ("host-12", "other-12", "host-release"):
+            self.git("tag", "-am", name, name)
+        Path("config").write_text("tracked\n")
+        Path("private").write_text("untracked\n")
+        report = self.compare()
+        self.assertEqual(
+            (report["ahead"], report["behind"], report["changed"]), (1, 0, 1)
+        )
+        self.assertEqual(report["tags"], ["host-12"])
+        result = config.publish("host", report["token"], check_idle=Mock())
+        self.assertEqual(result["pushed"], self.git("rev-parse", "HEAD"))
+        self.assertTrue(self.git("log", "-1", "--format=%s").startswith("wip:"))
+        self.assertEqual(self.git("ls-tree", "--name-only", "HEAD"), "config")
+        self.assertEqual(self.git("--git-dir=../remote.git", "tag"), "host-12")
+        self.assertEqual(self.compare()["ahead"], 0)
+        self.assertTrue(self.compare()["blocked"])
+
+    def test_live_remote_and_divergence(self):
+        original = self.git("rev-parse", "origin/master")
+        self.git("clone", "-q", "../remote.git", "../other")
+        self.git(
+            "-C",
+            "../other",
+            "-c",
+            "user.name=Other",
+            "-c",
+            "user.email=o@example.invalid",
+            "commit",
+            "-qm",
+            "remote",
+            "--allow-empty",
+        )
+        self.git("-C", "../other", "push", "-q", "origin", "master")
+        self.assertEqual(self.compare()["behind"], 1)
+        self.assertEqual(self.git("rev-parse", "origin/master"), original)
+        self.git("commit", "--allow-empty", "-qm", "local")
+        report = self.compare()
+        self.assertEqual((report["ahead"], report["behind"]), (1, 1))
+        with self.assertRaisesRegex(ValueError, "diverged"):
+            config.publish("host", report["token"], check_idle=Mock())
+
+    def test_recheck_before_committing(self):
+        Path("config").write_text("first")
+        report = self.compare()
+        Path("config").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            config.publish("host", report["token"], check_idle=Mock())
+        self.assertEqual(self.git("rev-parse", "HEAD"), report["local"])
+        self.git("checkout", "-qb", "topic")
+        self.assertIn("Check out master", self.compare()["blocked"])
+
+    def test_tags_only_and_conflicts(self):
+        self.git("tag", "-am", "first", "host-4")
+        report = self.compare()
+        self.assertFalse(report["blocked"])
+        config.publish("host", report["token"], check_idle=Mock())
+        self.git("tag", "-fam", "different", "host-4")
+        self.assertIn("Conflicting", self.compare()["blocked"])
+
+    def test_running_switch_blocks_wip(self):
+        Path("config").write_text("edited")
+        report = self.compare()
+        active = subprocess.CompletedProcess([], 0, b"activating\ninactive\n")
+        with (
+            patch.object(config, "compare", return_value=(report, {}, b"")),
+            patch("subprocess.run", return_value=active),
+            self.assertRaisesRegex(ValueError, "switch is active"),
+        ):
+            config.serve("host", "config-push " + report["token"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), report["local"])
+
+    def test_busy_checkout(self):
+        lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, lock)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with self.assertRaisesRegex(ValueError, "in progress"):
+            config.serve("host", "config-push " + "a" * 64)
+
+    def test_failed_push_keeps_wip_for_retry(self):
+        Path("config").write_text("ready")
+        report = self.compare()
+        self.git(
+            "--git-dir=../remote.git", "config", "receive.hideRefs", "refs/heads/master"
+        )
+        with self.assertRaisesRegex(ValueError, "committed locally"):
+            config.publish("host", report["token"], check_idle=Mock())
+        self.assertEqual(self.compare()["ahead"], 1)
+        self.assertEqual(self.compare()["changed"], 0)
+
+    def test_remote_guard_and_fixed_verbs(self):
+        ns = definitions("svcctl.py")
+        remote = Mock(
+            return_value=subprocess.CompletedProcess([], 0, '{"token":"t"}', "")
+        )
+        ns.update(
+            remote_any=remote,
+            ssh_key="key",
+            forget_local_status=Mock(),
+            switchable={"Host": {"hosts": ["host"], "user": "remote-control"}},
+        )
+        handler = Mock(path="/api/svc/config/Host")
+        handler.guarded.return_value = False
+        ns["Handler"].do_GET(handler)
+        ns["Handler"].do_POST(handler)
+        self.assertEqual(ns["config_request"]("Host", "bad")[0], 400)
+        remote.assert_not_called()
+        handler.guarded.return_value = True
+        ns["Handler"].do_GET(handler)
+        self.assertEqual(remote.call_args.args[1], "config-status")
+        handler.path += "/" + "a" * 64
+        ns["Handler"].do_POST(handler)
+        self.assertEqual(remote.call_args.args[1], "config-push " + "a" * 64)

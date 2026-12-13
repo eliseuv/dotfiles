@@ -162,7 +162,7 @@
       checks.${system} = {
         patches-index = patches.check;
         # svcctl's unit tests, against the interpreter its service runs on.
-        dashboard = pkgs.runCommand "dashboard-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+        dashboard = pkgs.runCommand "dashboard-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.git ]; } ''
           cp -r ${
             nixpkgs.lib.fileset.toSource {
               root = ./.;

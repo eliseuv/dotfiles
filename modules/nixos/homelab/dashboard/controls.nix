@@ -294,6 +294,7 @@ let
       ./svcctl.py
       ./host_pages.py
       ./processes.py
+      ./config_push.py
     ];
   };
 
@@ -539,6 +540,10 @@ in
         '';
       };
       # Process lists and switch output require login even for reads.
+      "/api/svc/config/" = {
+        proxyPass = upstream;
+        extraConfig = tailnetOnlyApi + basicAuth + "add_header Cache-Control no-store always;";
+      };
       "/api/svc/processes/" = {
         proxyPass = upstream;
         extraConfig = tailnetOnlyApi + basicAuth + "add_header Cache-Control no-store always;";

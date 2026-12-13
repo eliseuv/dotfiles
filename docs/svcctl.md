@@ -150,6 +150,8 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/status` | GET | no | Live state (below) |
 | `/api/svc/usage` | GET | no | `{cores, memory_total, services: [{unit, label, cpu, memory, tasks, read, write}]}` from the cgroup tree |
 | `/api/svc/tiles` | GET | no | `{tiles, tailnet}` from the config |
+| `/api/svc/config/<tile>` | GET | tailnet only | Local and remote master revisions, ahead/behind counts, tracked changes, missing tags and a confirmation token |
+| `/api/svc/config/<tile>/<token>` | POST | tailnet only | Recheck the comparison, commit tracked edits as WIP and push master and missing generation tags atomically |
 | `/api/svc/processes/<tile>` | GET | tailnet only | Host CPU counters, RAM, swap, load and process snapshot |
 | `/api/svc/processes/<tile>/<TERM or KILL>/<pid>/<token>` | POST | tailnet only | Signal one process and report whether it exited within 700 ms |
 | `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of both switch units, capped at 256 KiB |
@@ -162,6 +164,17 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 "tailnet only" means nginx asks for basic auth, and from outside the tailnet
 refuses with 403 before it can ask. See
 [Enforcement layers](#enforcement-layers).
+
+### Manual config pushes
+
+The host's `dashboard-config.socket` accepts requests from the dashboard
+agent only. Its service runs as the primary user inside the checkout.
+The comparison queries the push destination directly and fetches missing
+history without moving tracking refs. The token covers the destination,
+revisions, tracked diff and proposed tags. Before committing, the service
+rechecks that token and both switch units. The push uses explicit object IDs,
+never forces a ref and leaves the switch result alone. Git authentication uses
+the same SSH agent as the automated switch push.
 
 ### Processes
 
@@ -383,7 +396,7 @@ signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 | Enabled by | Verbs |
 |---|---|
 | `remotePowerOff` | `poweroff`, `reboot` |
-| `dotfilesSwitch` | `switch`, `home-switch`, `switch-status`, `switch-log`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
+| `dotfilesSwitch` | `switch`, `home-switch`, `switch-status`, `switch-log`, `config-status`, `config-push TOKEN`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
 | `remoteTailscale` | `tailscale-on`, `tailscale-off`, `tailscale-status` |
 | `remoteUnits` | `start`, `stop`, `restart` or `status` `<unit>`, for each listed unit |
 
@@ -399,7 +412,7 @@ allowlist and polkit are each enforced twice: on wheatley and on the target.
 | Menu action login | `svcctl-ssh` keys with `restrict,command=` | Unlisted keys, shells, forwarding and commands outside the dashboard action list |
 | Custom header | `X-Svcctl: 1` | Other websites driving the API |
 | Login on the tailnet only | `geo $dashboard_tailnet`, then 403 in the rewrite phase | The password crossing the LAN in the clear (the dashboard is plain HTTP) |
-| Basic auth | `auth_basic $dashboard_action_realm` on non-GET, processes, logs, terminals | Unauthenticated actions |
+| Basic auth | `auth_basic $dashboard_action_realm` on non-GET, config, processes, logs, terminals | Unauthenticated actions |
 | Allowlist fixed at evaluation | Store JSON passed as `argv` | Naming an arbitrary unit, host or verb |
 | Local polkit | Rules for user `svcctl` | Anything beyond the listed units, switch and reboot |
 | Key pinning | `restrict,command=` | Shells, forwarding, other commands |
@@ -439,7 +452,7 @@ The service unit runs with `ProtectSystem=strict`, `ProtectHome`,
 | Environment | `SVCCTL_SWITCH_STATUS`, `SVCCTL_TAG_COLLECT`, `SVCCTL_SNMP_CONF`, `STATE_DIRECTORY`, `RUNTIME_DIRECTORY` |
 | Tests | `python3 -m unittest discover -s tests`, also run by `nix flake check` |
 
-These status and usage checks need no login. Actions, process lists and
+These status and usage checks need no login. Actions, config comparisons, process lists and
 switch logs require it even from wheatley itself.
 
 ```sh

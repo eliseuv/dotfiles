@@ -39,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
+import config_push
 import host_pages
 import processes
 
@@ -749,6 +750,30 @@ def answering_errors(method):
     return wrapper
 
 
+def config_request(name, token=None):
+    target = switchable.get(name)
+    if target is None:
+        return 404, {"error": "Unknown host"}
+    if token is not None and not re.fullmatch("[a-f0-9]{64}", token):
+        return 400, {"error": "Invalid config confirmation"}
+    command = "config-status" if token is None else "config-push " + token
+    try:
+        if target["hosts"]:
+            if not ssh_key:
+                return 503, {"error": "No SSH key configured"}
+            result = remote_any(target["hosts"], command, target["user"], timeout=52)
+            if result.returncode:
+                return 502, {"error": "Host unavailable or missing config support. Check remote-control."}
+            body = json.loads(result.stdout)
+        else:
+            body = config_push.request(command)
+        if not isinstance(body, dict) or not ({"token", "pushed", "error"} & body.keys()):
+            raise ValueError
+        return (409 if "error" in body else 200), body
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 502, {"error": "Config request unconfirmed. Check the remote before retrying."}
+
+
 def process_request(name, action=None):
     target = switchable.get(name)
     if target is None:
@@ -829,6 +854,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(*host_pages.get(self.path))
         if not self.guarded():
             return
+        prefix = "/api/svc/config/"
+        if self.path.startswith(prefix):
+            return self.reply(*config_request(unquote(self.path[len(prefix):])))
         prefix = "/api/svc/processes/"
         if self.path.startswith(prefix):
             return self.reply(*process_request(unquote(self.path[len(prefix):])))
@@ -912,6 +940,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.guarded():
             return
         parts = self.path.strip("/").split("/")
+        if len(parts) == 5 and parts[:3] == ["api", "svc", "config"]:
+            return self.reply(*config_request(unquote(parts[3]), parts[4]))
         if len(parts) == 7 and parts[:3] == ["api", "svc", "processes"]:
             return self.reply(*process_request(unquote(parts[3]), " ".join(parts[4:])))
         if len(parts) != 4 or parts[:2] != ["api", "svc"]:

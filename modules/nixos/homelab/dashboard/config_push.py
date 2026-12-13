@@ -1,0 +1,251 @@
+"""Compare and publish the host checkout as its primary user."""
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+SOCKET = "/run/dashboard-config.sock"
+MASTER = "refs/heads/master"
+
+
+def git(*args, timeout=12):
+    try:
+        return subprocess.run(
+            ["git", *args],
+            check=True,
+            capture_output=True,
+            timeout=timeout,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        # Git's raw diagnostics can include credentials in URLs.
+        if b"Permission denied" in exc.stderr or b"Authentication failed" in exc.stderr:
+            raise ValueError(
+                "Git authentication failed. Check the primary user's SSH access."
+            ) from exc
+        if b"rejected" in exc.stderr:
+            raise ValueError(
+                "Origin rejected the push. Check the remote again."
+            ) from exc
+        raise ValueError(
+            f"Git {args[0]} failed. Check the checkout and origin on this host."
+        ) from exc
+
+
+def edits(*revisions):
+    return git("diff", "--binary", "--no-ext-diff", "--no-textconv", *revisions, "--")
+
+
+def compare(host):
+    urls = git("remote", "get-url", "--push", "--all", "origin").decode().splitlines()
+    if len(urls) != 1:
+        raise ValueError("Expected one push destination for origin.")
+    destination = urls[0]
+    # Read this public repo without prompting the SSH agent on page load.
+    source = (
+        "https://github.com/eliseuv/dotfiles.git"
+        if destination == "git@github.com:eliseuv/dotfiles.git"
+        else destination
+    )
+    prefix = f"refs/tags/{host}-"
+    refs = git("ls-remote", "--refs", "--", source, MASTER, prefix + "*")
+    remote = {
+        ref: sha for sha, ref in (line.split() for line in refs.decode().splitlines())
+    }
+    if MASTER not in remote:
+        raise ValueError("Origin has no master branch.")
+    upstream = remote[MASTER]
+    # Fetch missing history without moving the checkout or any tracking ref.
+    if subprocess.run(
+        ["git", "cat-file", "-e", upstream], check=False, capture_output=True
+    ).returncode:
+        git("fetch", "--no-tags", "--no-write-fetch-head", "--", source, MASTER)
+
+    local = git("rev-parse", "--verify", MASTER).decode().strip()
+    ahead, behind = map(
+        int, git("rev-list", "--left-right", "--count", f"{local}...{upstream}").split()
+    )
+    branch = git("rev-parse", "--abbrev-ref", "HEAD").decode().strip()
+    diff = edits("HEAD")
+    files = (
+        git("diff", "--name-only", "-z", "HEAD", "--")
+        .decode(errors="replace")
+        .split("\0")[:-1]
+    )
+    changed = len(files)
+    tags = {}
+    conflicts = []
+    lines = git(
+        "for-each-ref",
+        "--merged=" + local,
+        "--format=%(objectname) %(refname)",
+        prefix + "*",
+    )
+    for line in lines.decode().splitlines():
+        sha, ref = line.split()
+        if not re.fullmatch("[0-9]+", ref.removeprefix(prefix)):
+            continue
+        if ref not in remote:
+            tags[ref] = sha
+        elif remote[ref] != sha:
+            conflicts.append(ref.removeprefix("refs/tags/"))
+
+    blocked = ""
+    if branch != "master":
+        blocked = "Check out master on the host first."
+    elif behind:
+        blocked = (
+            "Local master has diverged. Reconcile it first."
+            if ahead
+            else "Local master is behind. Update it first."
+        )
+    elif conflicts:
+        blocked = "Conflicting generation tags: " + ", ".join(conflicts)
+    elif not (ahead or changed or tags):
+        blocked = "Nothing to push."
+    report = {
+        "local": local,
+        "remote": upstream,
+        "ahead": ahead,
+        "behind": behind,
+        "branch": branch,
+        "changed": changed,
+        "files": files[:20],
+        "tags": [ref.removeprefix("refs/tags/") for ref in tags],
+        "blocked": blocked,
+    }
+    identity = json.dumps([destination, report, tags], sort_keys=True).encode()
+    report["token"] = hashlib.sha256(identity + diff).hexdigest()
+    return report, tags, hashlib.sha256(diff).digest()
+
+
+def publish(host, token, *, check_idle):
+    report, tags, expected_edits = compare(host)
+    if report["token"] != token:
+        raise ValueError(
+            "Checkout or remote changed. Check the remote again before pushing."
+        )
+    if report["blocked"]:
+        raise ValueError(report["blocked"])
+    check_idle()
+    revision = report["local"]
+    if report["changed"]:
+        for marker in (
+            "MERGE_HEAD",
+            "CHERRY_PICK_HEAD",
+            "REVERT_HEAD",
+            "rebase-merge",
+            "rebase-apply",
+        ):
+            if Path(git("rev-parse", "--git-path", marker).decode().strip()).exists():
+                raise ValueError("Finish the current Git operation first.")
+        git(
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "--all",
+            "-m",
+            f"wip: tracked edits at dashboard push on {host}",
+        )
+        revision = git("rev-parse", "--verify", MASTER).decode().strip()
+        # A concurrent editor or commit must never expand what was confirmed.
+        parent = git("rev-parse", revision + "^").decode().strip()
+        if (
+            parent != report["local"]
+            or hashlib.sha256(edits(parent, revision)).digest() != expected_edits
+        ):
+            raise ValueError(
+                "Checkout changed during the WIP commit. Review local master before pushing."
+            )
+    try:
+        git(
+            "push",
+            "--atomic",
+            "--no-follow-tags",
+            "origin",
+            f"{revision}:{MASTER}",
+            *(f"{sha}:{ref}" for ref, sha in tags.items()),
+            timeout=25,
+        )
+    except ValueError as exc:
+        if report["changed"]:
+            raise ValueError(f"WIP {revision[:8]} committed locally. {exc}") from exc
+        raise
+    return {"pushed": revision, "tags": report["tags"]}
+
+
+def request(command):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(48)
+        client.connect(SOCKET)
+        client.sendall((command + "\n").encode())
+        with client.makefile() as stream:
+            return json.loads(stream.readline())
+
+
+def serve(host, command):
+    if command == "config-status":
+        return compare(host)[0]
+    match = re.fullmatch(r"config-push ([0-9a-f]{64})", command)
+    if not match:
+        raise ValueError("Invalid config action.")
+    # Serialize manual pushes and the switch's initial checkout changes.
+    lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return publish(host, match[1], check_idle=ensure_idle)
+    except BlockingIOError as exc:
+        raise ValueError("Another config operation is in progress.") from exc
+    finally:
+        os.close(lock)
+
+
+def ensure_idle():
+    # Oneshot units spend the whole switch in "activating".
+    state = subprocess.run(
+        [
+            "systemctl",
+            "show",
+            "--property=ActiveState",
+            "--value",
+            "dotfiles-switch.service",
+            "dotfiles-home-switch.service",
+        ],
+        check=False,
+        capture_output=True,
+        timeout=4,
+    )
+    states = state.stdout.split()
+    if (
+        state.returncode
+        or len(states) != 2
+        or any(s not in (b"inactive", b"failed") for s in states)
+    ):
+        raise ValueError(
+            "Cannot push while a switch is active or its state is unavailable."
+        )
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1] == "serve":
+            os.environ.update(
+                SSH_AUTH_SOCK=f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh",
+                GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=8",
+                GIT_TERMINAL_PROMPT="0",
+            )
+            result = serve(sys.argv[2], sys.stdin.readline(128).rstrip("\n"))
+        else:
+            result = request(sys.argv[1])
+    except ValueError as error:
+        result = {"error": str(error)}
+    except (OSError, subprocess.TimeoutExpired):
+        result = {
+            "error": "Config operation unavailable or timed out. Refresh before retrying."
+        }
+    print(json.dumps(result))

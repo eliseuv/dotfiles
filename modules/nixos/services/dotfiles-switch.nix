@@ -79,6 +79,9 @@ let
       echo "$1" > "$STATE_DIRECTORY/reason"
       exit 1
     }
+    # A manual push may already hold the checkout when systemd starts us.
+    exec 9<.
+    ${pkgs.util-linux}/bin/flock -n 9 || fail "another config operation is in progress"
     # Another branch would be rebased onto master and built; switching
     # branches unattended could strand its work instead.
     branch=$(git symbolic-ref --quiet --short HEAD) || fail "detached HEAD, not on master"
@@ -297,6 +300,38 @@ in
     # Written by the primary user (here and by hand), read by anyone:
     # host-report runs as remote-control, or as svcctl on the dashboard host.
     systemd.tmpfiles.rules = [ "d ${revisionsDir} 0755 ${user} - -" ];
+
+    # Only the dashboard agent can request a comparison or a confirmed push.
+    # The checkout and SSH agent stay with the primary user.
+    systemd.sockets.dashboard-config = {
+      wantedBy = [ "sockets.target" ];
+      socketConfig = {
+        ListenStream = "/run/dashboard-config.sock";
+        SocketUser = if config.my.homelab.enable then "svcctl" else "remote-control";
+        SocketMode = "0600";
+        Accept = true;
+        MaxConnections = 4;
+      };
+    };
+    systemd.services."dashboard-config@" = {
+      description = "Compare or push the host configuration";
+      path = [
+        pkgs.git
+        pkgs.openssh
+        config.systemd.package
+      ];
+      serviceConfig = {
+        User = user;
+        WorkingDirectory = repo;
+        ExecStart = "${lib.getExe pkgs.python3} -I ${../homelab/dashboard/config_push.py} serve ${config.my.host.name}";
+        StandardInput = "socket";
+        StandardOutput = "socket";
+        StandardError = "journal";
+        RuntimeMaxSec = 45;
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+      };
+    };
 
     systemd.services.${units.system} = switchService {
       kind = "system";
