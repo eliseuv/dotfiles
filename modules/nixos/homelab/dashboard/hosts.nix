@@ -91,8 +91,6 @@ let
     );
     "host.js" = ./host-page/host.js;
     "host.css" = ./host-page/host.css;
-    "facility.css" = ./facility.css;
-    "facility.js" = ./facility.js;
   };
 
   hostReport = lib.getExe (

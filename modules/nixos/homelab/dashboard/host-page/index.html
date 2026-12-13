@@ -8,7 +8,6 @@
     <title>Aperture Science</title>
     <link rel="icon" href="@favicon@" />
     <link rel="stylesheet" href="host.css" />
-    <link rel="stylesheet" href="facility.css" />
     <style>
       :root {
         --aperture-iris: url("@iris@");
@@ -17,46 +16,72 @@
   </head>
   <body data-repo="@repo@">
     <header>
-      <a class="back" href="/">&larr; Enrichment Center</a>
-      <h1><span id="title"></span></h1>
+      <div class="bar">
+        <a class="back" href="/">← Dashboard</a>
+        <select id="hosts" aria-label="Go to host" hidden></select>
+      </div>
+      <div class="bar">
+        <h1 id="title">Host updates</h1>
+        <div class="toolbar">
+          <span id="load-status" role="status">Loading report…</span>
+          <button id="refresh" type="button">Refresh</button>
+        </div>
+      </div>
     </header>
     <main>
-      <p class="eyebrow">Host configuration / Deployment control</p>
-      <div class="toolbar"><button id="refresh" type="button">Refresh host report</button><span id="load-status" role="status">Loading host report…</span></div>
-      <section class="card" aria-label="Deployment overview" id="summary"></section>
-      <section class="card" aria-labelledby="comparison-title">
+      <nav aria-label="Host views">
+        <a href="#overview">Overview</a>
+        <a href="#history">History</a>
+        <a href="#compare">Compare</a>
+      </nav>
+      <div data-view="overview">
+        <section class="card" aria-label="Deployment overview" id="summary">Loading deployment status…</section>
+        <section class="card" id="switch-panel" hidden>
+          <h2>Switch to master</h2>
+          <div class="actions">
+            <button id="switch" type="button">System + home</button>
+            <button id="home-switch" type="button">Home only</button>
+          </div>
+          <details>
+            <summary>What changes?</summary>
+            <p>Both options commit tracked edits, rebase onto master and switch every user’s Home Manager. System + home also builds, activates and tags NixOS first. Other branches are refused.</p>
+          </details>
+          <div class="bar">
+            <h2>Switch activity</h2>
+            <span id="duration"></span>
+          </div>
+          <p id="switch-status" role="status">Checking switch status…</p>
+          <ol id="stages" aria-label="Switch stages"></ol>
+          <details id="switch-output">
+            <summary>Recent switch output</summary>
+            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
+            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
+            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
+          </details>
+        </section>
+        <section class="card" id="systems" aria-label="System details" hidden></section>
+      </div>
+      <section class="card" data-view="history" hidden>
+        <h2>Generations</h2>
+        <div class="toolbar"><label>Find generation <input type="search" id="history-search" placeholder="Number, revision, version or status" /></label><span id="history-count" role="status"></span></div>
+        <p id="no-results" hidden>No matching generations. Try a different search.</p>
+        <ol id="generations"></ol>
+      </section>
+      <section class="card" data-view="compare" hidden aria-labelledby="comparison-title">
         <h2 id="comparison-title">Compare generations</h2>
         <div class="toolbar">
           <label>From <select id="compare-from"></select></label>
-          <button type="button" id="swap">Swap</button>
+          <button type="button" id="swap" disabled>Swap</button>
           <label>To <select id="compare-to"></select></label>
-          <button type="button" id="compare">Compare</button>
+          <button type="button" id="compare" disabled>Compare</button>
         </div>
-        <div class="toolbar">
+        <div class="toolbar" id="filters" hidden>
           <label>Package <input type="search" id="package-search" placeholder="Search changes" /></label>
           <label>Change <select id="change-kind"><option value="">All types</option><option>added</option><option>removed</option><option>updated</option><option>resized</option></select></label>
         </div>
         <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
       </section>
-      <section class="card" id="switch-panel" hidden>
-        <h2>Switch to master</h2>
-        <p class="muted">Commits any uncommitted changes, rebases local commits onto master (refusing other branches), builds, activates and tags the system, then switches Home Manager. Home switch does the same but leaves the system alone, switching only every user's Home Manager.</p>
-        <p id="switch-status" role="status">Checking switch status…</p>
-        <details id="switch-output">
-          <summary>Recent switch output</summary>
-          <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
-          <p class="muted">Latest 300 journal lines from this boot; may include several switches.</p>
-          <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
-        </details>
-      </section>
-      <section class="card">
-        <h2>Generations</h2>
-        <div class="toolbar"><label>Find generation <input type="search" id="history-search" placeholder="Number, revision, version or status" /></label><span id="history-count" role="status"></span></div>
-        <ol id="generations"></ol>
-      </section>
     </main>
-    <footer>Aperture Science &mdash; We do what we must because we can.</footer>
-    <script src="facility.js"></script>
     <script src="host.js"></script>
   </body>
 </html>

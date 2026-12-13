@@ -75,6 +75,14 @@
     );
   };
 
+  const configLink = (base, target) => {
+    const from = splitRevision(base);
+    const to = splitRevision(target);
+    if (!from.rev || !to.rev || from.rev === to.rev || from.dirty || to.dirty) return null;
+    return el("a", { href: `${repo}/compare/${from.rev}...${to.rev}`, target: "_blank", rel: "noopener" },
+      "Configuration changes");
+  };
+
   const generations = () => data?.report?.generations ?? [];
   const byPath = (path) => generations().find((generation) => generation.path === path);
 
@@ -93,12 +101,12 @@
         data = next;
         render();
         document.getElementById("load-status").textContent = data.refreshing
-          ? "Refreshing host report…" : `Report updated ${ago(data.fetched_at)}`;
+          ? "Refreshing…" : data.report ? `${data.error ? "Cached report" : "Reported"} ${ago(data.fetched_at)}` : "No report yet";
         if (first && data.switch) pollSwitch();
       })
       .catch((status) => {
         if (status === 404) return renderMissing();
-        document.getElementById("load-status").textContent = "Connection failed. Showing the last available report; retry with Refresh.";
+        document.getElementById("load-status").textContent = "Report unavailable. Retry with Refresh.";
       })
       .finally(() => {
         loading = false;
@@ -146,7 +154,7 @@
       id: "switch",
       action: "switch",
       unit: "dotfiles-switch",
-      label: "Switch",
+      label: "System + home",
       noun: "switch",
       confirm: (tile) => `Commit any uncommitted changes on ${tile}, rebase onto origin/master, build and switch?`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
@@ -155,7 +163,7 @@
       id: "home-switch",
       action: "home-switch",
       unit: "dotfiles-home-switch",
-      label: "Home switch",
+      label: "Home only",
       noun: "home switch",
       confirm: (tile) =>
         `Commit any uncommitted changes on ${tile}, rebase onto origin/master and switch every user's Home Manager, leaving the system as it is?`,
@@ -168,7 +176,7 @@
   const runKind = () => switchKinds[switchDetail?.kind] ? switchDetail.kind : requestedKind || "system";
 
   const doSwitch = async (kind) => {
-    if (requestingSwitch || switchState === "switching") return;
+    if (requestingSwitch || !["idle", "failed"].includes(switchState)) return;
     if (!confirm(switchKinds[kind].confirm(data.tile))) return;
     requestingSwitch = true;
     requestedKind = kind;
@@ -216,16 +224,38 @@
 
   const statusLabels = {
     current: "Up to date with master",
-    pending: "Master's system is built, not running",
+    pending: "Master built, awaiting activation",
     differs: "Differs from master",
     unknown: "Deploy status unknown",
   };
 
-  const switchLabels = {
-    idle: (label) => label,
-    switching: () => "Switching",
-    failed: (label) => `${label} failed`,
-    unknown: (label) => label,
+  const duration = (seconds) => {
+    const minutes = Math.floor(seconds / 60);
+    if (minutes >= 1440) return `${Math.floor(minutes / 1440)}d ${Math.floor(minutes / 60) % 24}h`;
+    if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+    return `${minutes}m ${Math.floor(seconds % 60)}s`;
+  };
+
+  const renderStages = (state) => {
+    const { stage, started_at, finished_at, result } = switchDetail || {};
+    const live = state === "switching";
+    const end = live ? Date.now() / 1000 : finished_at;
+    document.getElementById("duration").textContent = started_at && end
+      ? `${live ? "Elapsed" : "Duration"} ${duration(Math.max(0, end - started_at))}` : "";
+    const steps = [["pull", "Sync"]];
+    if (runKind() === "system") steps.push(["build", "Build"], ["record", "Record"], ["activate", "Activate"]);
+    steps.push(["home", "Home"]);
+    if (stage === "home-others") steps.push(["home-others", "Other users"]);
+    const index = steps.findIndex(([key]) => key === stage);
+    const list = document.getElementById("stages");
+    list.hidden = index < 0 || (!live && state !== "failed" && result !== "success");
+    if (list.hidden) return;
+    list.replaceChildren(...steps.map(([, label], i) => {
+      const done = i < index || (i === index && state === "idle" && result === "success");
+      const active = !done && i === index;
+      return el("li", { class: done ? "done" : active ? state : "", "aria-current": active && "step" },
+        done ? "✓ " + label : label);
+    }));
   };
 
   // The unit's stages (services/dotfiles-switch.nix).
@@ -248,13 +278,14 @@
     if (state === "failed")
       return `Last ${noun} failed${stage ? ` while ${stage}` : ""}${detail.message ? `: ${detail.message}` : ""}. Inspect recent output before retrying.`;
     if (state === "idle" && detail.result === "success")
-      return `Last ${noun} succeeded ${ago(detail.finished_at)}${detail.tag ? `, tagged ${detail.tag}` : ""}. Deployment status is shown above.`;
-    if (state === "idle") return "Switch service is idle. Deployment status is shown above.";
+      return `Last ${noun} succeeded ${ago(detail.finished_at)}${detail.tag ? `, tagged ${detail.tag}` : ""}.`;
+    if (state === "idle") return "Switch service is idle.";
     return "Switch status unavailable. Refresh before starting another switch.";
   };
 
   const renderSwitch = () => {
-    if (!document.getElementById("switch")) return;
+    document.getElementById("switch-panel").hidden = !data.switch;
+    if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
     for (const [kind, spec] of Object.entries(switchKinds)) {
@@ -263,95 +294,60 @@
       // while either runs, as they share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
-      button.disabled = requestingSwitch || state === "switching";
-      button.textContent = requestingSwitch && requestedKind === kind ? "Requesting…" : switchLabels[own](spec.label);
+      button.disabled = requestingSwitch || !["idle", "failed"].includes(state);
+      button.textContent = requestingSwitch && requestedKind === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
       button.title =
         own === "failed"
           ? `The last ${spec.noun} failed; see journalctl -u ${spec.unit} on the host. Click to retry.`
           : spec.title;
     }
-    document.getElementById("switch-panel").hidden = !data.switch;
-    document.getElementById("switch-status").textContent = switchError || (requestingSwitch
+    renderStages(state);
+    const status = document.getElementById("switch-status");
+    status.classList.toggle("error", !!switchError || state === "failed");
+    status.textContent = switchError || (!switchState ? "Checking switch status…" : requestingSwitch
       ? "Submitting switch request…" : switchStatusText(state));
     scheduleLog();
   };
 
-  const generationSummary = (generation) =>
-    [
-      `Generation ${generation.number}`,
-      generation.nixos && `NixOS ${generation.nixos}`,
-      generation.kernel && `Linux ${generation.kernel}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-
   const renderSummary = () => {
-    const { report, master, status } = data;
+    const { report, master, status, error } = data;
     const current = report && byPath(report.current);
     const booted = report && byPath(report.booted);
-
-    const runningRow = current
-      ? [generationSummary(current), " · ", commit(current.revision)]
-      : report
-        ? "Not a kept generation (a test switch?)"
-        : "No report yet";
-
-    let bootedRow = null;
-    if (report && report.booted === report.current) bootedRow = "Same as running";
-    else if (report) {
-      bootedRow = [booted ? generationSummary(booted) : "Not a kept generation"];
-      if (current && booted && current.kernel !== booted.kernel)
-        bootedRow.push(el("span", { class: "tag warn" }, "reboot for new kernel"));
-    }
-
-    let masterRow;
-    if (!master) masterRow = el("span", { class: "muted" }, "Not evaluated yet");
-    else
-      masterRow = [
-        commit(master.rev),
-        status.generation != null && ` · generation ${status.generation}`,
-        ` · checked ${ago(master.checked_at)}`,
-        master.evaluated_at && ` · evaluated ${date(master.evaluated_at)}`,
-        master.error && el("pre", { class: "error" }, master.error),
-      ];
-
-    const unreachable = data.error && (data.attempted_at ?? 0) >= (data.fetched_at ?? 0);
-    const reportRow = [
-      report ? `As of ${ago(data.fetched_at)}` : "Never fetched",
-      data.refreshing && el("span", { class: "muted" }, " · refreshing…"),
-      unreachable && el("span", { class: "tag warn", title: data.error }, "unreachable"),
-    ];
-
-    const summary = document.getElementById("summary");
-    summary.replaceChildren(
-      el(
-        "div",
-        { class: "status-line" },
-        el("span", { class: "status", "data-state": status.state }, statusLabels[status.state]),
-        data.switch &&
-          el(
-            "span",
-            { class: "switch-buttons" },
-            el("button", { type: "button", id: "home-switch", class: "switch-button", onclick: () => doSwitch("home") }),
-            el("button", { type: "button", id: "switch", class: "switch-button", onclick: () => doSwitch("system") }),
-          ),
-      ),
-      el(
-        "dl",
-        {},
-        el("dt", {}, "Running"),
-        el("dd", {}, runningRow),
-        bootedRow && el("dt", {}, "Booted"),
-        bootedRow && el("dd", {}, bootedRow, booted && [" · ", commit(booted.revision)]),
-        el("dt", {}, "Master"),
-        el("dd", {}, masterRow),
-        el("dt", {}, "Report"),
-        el("dd", {}, reportRow),
-        unreachable && el("dt", {}, "Report error"),
-        unreachable && el("dd", { class: "error" }, data.error),
-      ),
+    const target = generations().find(g => g.number === status.generation);
+    const reboot = current && booted && current.kernel && booted.kernel && current.kernel !== booted.kernel;
+    const system = (label, generation, revision, fallback) => el("div", {},
+      el("dt", {}, label),
+      el("dd", {}, generation ? `#${generation.number}` : fallback),
+      el("dd", {}, commit(revision)),
     );
-    renderSwitch();
+    const summary = document.getElementById("summary");
+    summary.dataset.state = error ? "unknown" : status.state;
+    summary.replaceChildren(...[
+      el("div", { class: "bar" },
+        el("h2", {}, error ? "Host report unavailable" : statusLabels[status.state]),
+        reboot && el("span", { class: "tag warn" }, "Reboot for new kernel")),
+      error && el("p", { class: "error" }, report ? "Showing cached data. " : "", error),
+      master?.error && el("pre", { class: "error" }, master.error),
+      el("dl", { class: "systems" },
+        system("Running", current, current?.revision, report ? "Unlisted" : "Unknown"),
+        system("Booted", booted, booted?.revision, report ? "Unlisted" : "Unknown"),
+        system("Master", target, master?.rev, master?.path ? "Not kept" : "Unknown")),
+      !target && status.state === "differs" && configLink(current?.revision, master?.rev),
+      current && target && current.path !== target.path &&
+        el("button", { type: "button", onclick: () => comparePair(current, target) },
+          `Compare running → #${target.number}`),
+    ].filter(Boolean));
+    const systems = document.getElementById("systems");
+    systems.hidden = false;
+    const versions = g => [g?.nixos && `NixOS ${g.nixos}`, g?.kernel && `Linux ${g.kernel}`].filter(Boolean).join(" · ") || "Unknown";
+    systems.replaceChildren(el("h2", {}, "System details"), el("dl", { class: "facts" },
+      el("dt", {}, "Running"), el("dd", {}, versions(current), current?.date && ` · created ${date(current.date)}`),
+      el("dt", {}, "Booted"), el("dd", {}, report && report.current === report.booted ? "Same as running" : versions(booted)),
+      report?.uptime != null && [el("dt", {}, "Uptime at report"), el("dd", {}, duration(report.uptime))],
+      el("dt", {}, "Last report"), el("dd", {}, data.fetched_at ? date(data.fetched_at) : "Never"),
+      el("dt", {}, "Master"), el("dd", {}, master ? `Checked ${ago(master.checked_at)}` : "Not evaluated yet",
+        master?.evaluated_at && ` · evaluated ${date(master.evaluated_at)}`),
+    ));
   };
 
   // One `nix store diff-closures` line: "<name>: <old> → <new>, <size>",
@@ -415,21 +411,13 @@
     const { diff } = fetched;
     if (diff.base == null) return el("div", { class: "details muted" }, "Oldest kept generation.");
     const base = generations().find((other) => other.number === diff.base) ?? previous;
-    const from = splitRevision(base?.revision);
-    const to = splitRevision(generation.revision);
-    const compare =
-      from.rev && to.rev && from.rev !== to.rev && !from.dirty && !to.dirty
-        ? el(
-            "a",
-            { href: `${repo}/compare/${from.rev}...${to.rev}`, target: "_blank", rel: "noopener" },
-            "config changes",
-          )
-        : null;
+    const compare = configLink(base?.revision, generation.revision);
     const lines = diff.changes.split("\n").filter(Boolean);
     return el(
       "div",
       { class: "details" },
       el("p", {}, `Changes from generation ${diff.base}`, compare && [" · ", compare]),
+      base && el("button", { type: "button", onclick: () => comparePair(base, generation) }, "Filter in Compare"),
       lines.length
         ? el("ul", { class: "changes" }, lines.map(change).map(changeRow))
         : el("p", { class: "muted" }, "No version changes; configuration only."),
@@ -445,7 +433,7 @@
       filterHistory();
       return;
     }
-    const historyKey = JSON.stringify([data.report, data.master?.path, [...expanded], diffs]);
+    const historyKey = JSON.stringify([report.generations, report.current, report.booted, data.master?.path, [...expanded], diffs]);
     if (lastHistory === historyKey) { filterHistory(); return; }
     lastHistory = historyKey;
     const focused = document.activeElement?.closest("[data-generation]")?.dataset.generation;
@@ -507,10 +495,9 @@
     const name = data.tile || host;
     document.title = `${name} · Aperture Science`;
     document.getElementById("title").textContent = name;
-    const focused = document.activeElement?.id;
     renderSummary();
-    if (focused === "switch") document.getElementById("switch")?.focus({ preventScroll: true });
-    renderGenerations();
+    renderSwitch();
+    if (location.hash === "#history") renderGenerations();
     updateSelectors();
   };
 
@@ -527,7 +514,9 @@
     const query = document.getElementById("history-search").value.trim().toLowerCase();
     const rows = [...document.querySelectorAll("#generations > .generation")];
     for (const row of rows) row.hidden = !row.querySelector(".row").textContent.toLowerCase().includes(query);
-    document.getElementById("history-count").textContent = `${rows.filter(row => !row.hidden).length} of ${rows.length} generations`;
+    const matches = rows.filter(row => !row.hidden).length;
+    document.getElementById("no-results").hidden = !rows.length || matches > 0;
+    document.getElementById("history-count").textContent = `${matches} of ${rows.length} generations`;
   };
 
   const updateSelectors = () => {
@@ -546,6 +535,9 @@
       }
       select.disabled = !all.length;
     }
+    const panel = document.getElementById("comparison");
+    if (!all.length) panel.textContent = "No kept generations available.";
+    else if (document.getElementById("compare").disabled) panel.textContent = "Choose two kept generations to compare.";
     document.getElementById("compare").disabled = !all.length;
     document.getElementById("swap").disabled = !all.length;
   };
@@ -553,27 +545,25 @@
   const renderComparison = () => {
     const panel = document.getElementById("comparison");
     if (!comparison) return;
-    const { diff, from, to } = comparison;
-    const changes = diff.changes.split("\n").filter(Boolean).map(change);
+    const { diff, from, to, changes } = comparison;
     const query = document.getElementById("package-search").value.toLowerCase().trim();
     const kind = document.getElementById("change-kind").value;
     const visible = changes.filter(c => (!kind || c.kind === kind) && `${c.name} ${c.detail}`.toLowerCase().includes(query));
     const counts = ["added", "removed", "updated", "resized"].map(k => `${changes.filter(c => c.kind === k).length} ${k}`).join(" · ");
-    const a = splitRevision(from?.revision), b = splitRevision(to?.revision);
-    const link = a.rev && b.rev && a.rev !== b.rev && !a.dirty && !b.dirty
-      ? el("a", { href: `${repo}/compare/${a.rev}...${b.rev}`, target: "_blank", rel: "noopener" }, "Configuration changes") : null;
-    panel.replaceChildren(
+    const link = configLink(from?.revision, to?.revision);
+    panel.replaceChildren(...[
       el("p", {}, `Generation ${diff.base} → ${diff.number}`, link && [" · ", link]),
       el("p", { class: "muted" }, counts),
       changes.length ? el("p", { class: "muted" }, `${visible.length} of ${changes.length} changes`) : el("p", {}, "No closure version or size changes reported."),
       el("ul", { class: "changes" }, visible.map(changeRow)),
-      changes.length && !visible.length && el("p", {}, "No changes match these filters."),
-    );
+      changes.length > 0 && !visible.length && el("p", {}, "No changes match these filters."),
+    ].filter(Boolean));
   };
 
   const invalidateComparison = () => {
     comparisonRequest++;
     comparison = null;
+    document.getElementById("filters").hidden = true;
     document.getElementById("comparison").textContent = "Selection changed. Choose Compare to load changes.";
   };
 
@@ -583,13 +573,15 @@
     const number = document.getElementById("compare-to").value;
     const panel = document.getElementById("comparison");
     comparison = null;
+    document.getElementById("filters").hidden = true;
     panel.textContent = "Comparing closures…";
     try {
       const response = await fetch(`/api/hosts/${encodeURIComponent(host)}/compare/${base}/${number}`);
       if (!response.ok) throw new Error(response.status === 404 ? "Comparison unavailable on this dashboard" : (await response.json()).error || "Comparison unavailable");
       const diff = await response.json();
       if (request !== comparisonRequest) return;
-      comparison = { diff, from: generations().find(g => g.number === Number(base)), to: generations().find(g => g.number === Number(number)) };
+      document.getElementById("filters").hidden = !diff.changes.trim();
+      comparison = { diff, changes: diff.changes.split("\n").filter(Boolean).map(change), from: generations().find(g => g.number === Number(base)), to: generations().find(g => g.number === Number(number)) };
       renderComparison();
     } catch (error) {
       if (request === comparisonRequest) panel.textContent = `${error.message}. Refresh the host report or retry; remote hosts may need updating.`;
@@ -597,7 +589,7 @@
   };
 
   const scheduleLog = () => {
-    if (!document.getElementById("switch-output").open || switchState !== "switching") {
+    if (document.querySelector("[data-view=overview]").hidden || !document.getElementById("switch-output").open || switchState !== "switching") {
       clearTimeout(logTimer);
       logTimer = null;
     } else if (logTimer === null && !logLoading) {
@@ -638,7 +630,53 @@
     }
   };
 
-  document.getElementById("refresh").addEventListener("click", () => load(true));
+  const showView = () => {
+    const view = ["#history", "#compare"].includes(location.hash) ? location.hash : "#overview";
+    for (const link of document.querySelectorAll("nav a")) {
+      if (link.hash === view) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
+    if (view === "#history" && data) renderGenerations();
+    if (view === "#overview" && document.getElementById("switch-output").open) loadLog();
+    scheduleLog();
+  };
+
+  const comparePair = (from, to) => {
+    document.getElementById("compare-from").value = from.number;
+    document.getElementById("compare-to").value = to.number;
+    document.getElementById("package-search").value = "";
+    document.getElementById("change-kind").value = "";
+    location.hash = "compare";
+    doCompare();
+  };
+
+  for (const [kind, spec] of Object.entries(switchKinds)) {
+    document.getElementById(spec.id).addEventListener("click", () => doSwitch(kind));
+  }
+
+  const picker = document.getElementById("hosts");
+  fetch("/api/svc/tiles", { headers: svcHeaders })
+    .then(response => response.json())
+    .then(({ tiles }) => {
+      const pages = tiles.filter(tile => tile.page);
+      picker.append(el("option", { value: "" }, "Change host…"),
+        ...pages.filter(tile => tile.page !== host).map(tile => el("option", { value: tile.page }, tile.name)));
+      picker.hidden = picker.options.length < 2;
+    })
+    .catch(() => {}); // The dashboard link remains usable if discovery fails.
+  picker.addEventListener("change", () => {
+    if (picker.value) location.href = `?host=${encodeURIComponent(picker.value)}${location.hash}`;
+  });
+  window.addEventListener("hashchange", () => {
+    showView();
+    window.scrollTo(0, 0);
+  });
+  showView();
+  document.getElementById("refresh").addEventListener("click", () => {
+    load(true);
+    if (data?.switch) pollSwitch();
+  });
   document.getElementById("history-search").addEventListener("input", filterHistory);
   document.getElementById("compare").addEventListener("click", doCompare);
   for (const id of ["compare-from", "compare-to"]) document.getElementById(id).addEventListener("change", invalidateComparison);

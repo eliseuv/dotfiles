@@ -332,17 +332,23 @@ encrypted key into your agent before using the menu, and make sure the
 Wheatley host key is trusted for the name the menu uses (`wheatley` on the
 tailnet or `wheatley.local` on the LAN).
 
-Open a host's configuration page from its tile on Wheatley's dashboard. The
-page shows running and booted systems, master's evaluated system, and report
-freshness. **Refresh host report** requests a fresh report (limited to once
-every 30 seconds per host).
+Choose **Updates** on a host tile on Wheatley's dashboard. Online tiles show
+the reported generation and how it compares with master. **Change host**
+opens another machine in the same view.
 
-Search generation history by number, revision, version, or status. Use **From**
-and **To** to compare any two kept generations, then search or filter the
-package changes. Expanding a history row still compares it with the preceding
-kept generation. Comparisons require the updated host-report on remote hosts.
+**Overview** shows running, booted and master generations, report freshness,
+and switch activity with stage and elapsed time. **Refresh** checks the
+switch service and requests a fresh report (limited to once every 30 seconds
+per host). If master matches a different kept generation, compare it directly
+with the running system.
 
-**Switch** uses the existing dashboard login and rebases local commits onto
+In **History**, search by number, revision, version or status. Expand a row
+to see changes since the preceding kept generation. **Filter in Compare**
+opens those changes with package search and change filters. In **Compare**,
+choose **From** and **To** to compare any two kept generations. Comparisons
+require the updated host-report on remote hosts.
+
+**System + home** uses the existing dashboard login and rebases local commits onto
 master before building, activating, and switching Home Manager. Uncommitted
 changes to tracked files are first committed as a `wip:` commit, kept for you
 to amend or squash; a checkout on any branch but master is refused, and a
@@ -356,7 +362,7 @@ starts, and every 15 min) and pushes them with the git hub's key
 (`push.followTags` is set) finds the tag already there. The page shows the stage a switch is
 at and, when one fails, the stage and reason. `just system-switch`,
 `system-boot` and `system-test` refuse to run while a dashboard switch is in
-progress. **Home switch** does the same pull, then switches every user's
+progress. **Home only** does the same pull, then switches every user's
 Home Manager on that host, leaving the system as it is; it tags nothing, and
 neither switch starts while the other runs. Recent switch
 output shows the latest 300 journal lines from the current boot, capped at
