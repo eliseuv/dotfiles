@@ -332,6 +332,29 @@ encrypted key into your agent before using the menu, and make sure the
 Wheatley host key is trusted for the name the menu uses (`wheatley` on the
 tailnet or `wheatley.local` on the LAN).
 
+### Host processes
+
+Open **Processes** on a NixOS host tile over Tailscale and sign in with the
+dashboard login. Use **Change host** to move between machines. The existing
+**Tasks** panel still shows Wheatley's usage by service.
+
+The process view samples every three seconds while visible. CPU needs two
+samples. Host CPU covers all cores, while 100% for a process means one busy
+core. RSS includes shared memory. Search by name, PID, user or service, sort
+by usage, or pause updates to inspect a busy list.
+
+Select a process to see its owner, service, state and runtime. **Terminate**
+sends SIGTERM. **Force kill** sends SIGKILL and can lose unsaved work. Each
+action requires confirmation and can affect system services and other users.
+The result distinguishes signal delivery from confirmed exit. A service
+manager may start a replacement with a new PID.
+
+Deploy Wheatley's dashboard and the updated NixOS configuration on each
+managed host before using process controls. See [svcctl](docs/svcctl.md#processes)
+for access and protection details.
+
+### Host updates
+
 Choose **Updates** on a host tile on Wheatley's dashboard. Online tiles show
 the reported generation and how it compares with master. **Change host**
 opens another machine in the same view.

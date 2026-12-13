@@ -89,6 +89,7 @@ let
         ]
         (builtins.readFile ./host-page/index.html)
     );
+    "processes.js" = ./host-page/processes.js;
     "host.js" = ./host-page/host.js;
     "host.css" = ./host-page/host.css;
   };

@@ -31,9 +31,49 @@
     <main>
       <nav aria-label="Host views">
         <a href="#overview">Overview</a>
+        <a href="#processes">Processes</a>
         <a href="#history">History</a>
         <a href="#compare">Compare</a>
       </nav>
+      <section data-view="processes" class="card" hidden aria-labelledby="process-title">
+        <div class="bar">
+          <h2 id="process-title">Processes</h2>
+          <button id="pause-processes" type="button">Pause updates</button>
+        </div>
+        <p id="process-status" role="status">Loading processes…</p>
+        <div id="resources"></div>
+        <div class="toolbar">
+          <label>Find process <input id="process-search" type="search" placeholder="Name, PID, user or service" /></label>
+          <label>Sort by
+            <select id="process-sort">
+              <option value="cpu">CPU usage</option>
+              <option value="memory">Resident memory</option>
+              <option value="name">Name</option>
+              <option value="user">User</option>
+              <option value="pid">PID</option>
+              <option value="started">Newest first</option>
+            </select>
+          </label>
+        </div>
+        <p class="muted">Select a process for details and actions. CPU is per core. Memory is resident size (RSS).</p>
+        <p id="signal-status" role="status"></p>
+        <div id="process-list"></div>
+        <div class="bar">
+          <button id="previous" type="button" disabled>Previous</button>
+          <span id="process-count"></span>
+          <button id="next" type="button" disabled>Next</button>
+        </div>
+        <dialog id="process-detail" aria-labelledby="process-name">
+          <h2 id="process-name"></h2>
+          <dl class="facts" id="process-info"></dl>
+          <p id="process-policy"></p>
+          <div class="actions">
+            <button id="dismiss" type="button" autofocus>Close</button>
+            <button id="terminate" type="button">Terminate</button>
+            <button id="kill" type="button">Force kill</button>
+          </div>
+        </dialog>
+      </section>
       <section id="activity" class="card" aria-label="Update activity" hidden>
         <div id="switch-status" role="status" aria-atomic="true">
           <h2 id="outcome">Checking update status…</h2>
@@ -88,6 +128,7 @@
         <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
       </section>
     </main>
+    <script src="processes.js"></script>
     <script src="host.js"></script>
   </body>
 </html>

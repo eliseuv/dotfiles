@@ -103,6 +103,7 @@
         document.getElementById("load-status").textContent = data.refreshing
           ? "Refreshing…" : data.report ? `${data.error ? "Cached report" : "Reported"} ${ago(data.fetched_at)}` : "No report yet";
         if (first && data.switch) pollSwitch();
+        if (first && location.hash === "#processes") processes.show(data.tile);
       })
       .catch((status) => {
         if (status === 404) return renderMissing();
@@ -330,7 +331,7 @@
 
   const renderSwitch = () => {
     document.getElementById("switch-panel").hidden = !data.switch;
-    document.getElementById("activity").hidden = !data.switch;
+    document.getElementById("activity").hidden = !data.switch || location.hash === "#processes";
     if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
@@ -672,13 +673,16 @@
     }
   };
 
+  const processes = createProcessView(el, duration, svcHeaders);
   const showView = () => {
-    const view = ["#history", "#compare"].includes(location.hash) ? location.hash : "#overview";
+    const view = ["#processes", "#history", "#compare"].includes(location.hash) ? location.hash : "#overview";
     for (const link of document.querySelectorAll("nav a")) {
       if (link.hash === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
+    document.getElementById("activity").hidden = !data?.switch || view === "#processes";
+    processes.show(view === "#processes" ? data?.tile : null);
     if (view === "#history" && data) renderGenerations();
     if (view === "#overview" && document.getElementById("switch-output").open) loadLog();
     scheduleLog();
@@ -717,6 +721,7 @@
   showView();
   document.getElementById("refresh").addEventListener("click", () => {
     load(true);
+    if (location.hash === "#processes") processes.refresh();
     switchError = null;
     if (data?.switch) pollSwitch();
   });

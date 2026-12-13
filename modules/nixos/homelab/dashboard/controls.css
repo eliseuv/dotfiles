@@ -303,3 +303,9 @@ html.dark .svcctl[data-switch="failed"] .svcctl-switch-status { color: #ff7e8f; 
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.svcctl a.svcctl-processes {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font: 500 0.85rem var(--font-body);
+}

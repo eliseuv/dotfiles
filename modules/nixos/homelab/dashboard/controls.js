@@ -429,7 +429,16 @@
       bar.append(button(name, "restart", "restart"), button(name, "run", "play"));
     }
     if (kinds.ports) bar.append(portsButton(name, menu));
-    if (kinds.config) bar.append(configLink(name));
+    if (kinds.config) {
+      const updates = configLink(name);
+      const processes = document.createElement("a");
+      processes.className = "svcctl-processes";
+      processes.href = updates.href + "#processes";
+      processes.textContent = "Processes";
+      processes.setAttribute("aria-label", `Processes on ${name}`);
+      processes.addEventListener("click", event => event.stopPropagation());
+      bar.append(updates, processes);
+    }
     if (kinds.switch) bar.append(button(name, "home-switch", "home"), button(name, "switch", "download"));
     if (kinds.tailscale) bar.append(button(name, "tailscale", "link"));
     if (kinds.reboot) bar.append(button(name, "reboot", "restart"));
