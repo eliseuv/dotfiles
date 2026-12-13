@@ -112,7 +112,7 @@ class ConfigPush(TestCase):
     def test_running_switch_blocks_wip(self):
         Path("config").write_text("edited")
         report = self.compare()
-        active = subprocess.CompletedProcess([], 0, b"activating\ninactive\n")
+        active = subprocess.CompletedProcess([], 0, b"inactive\ninactive\nactivating\n")
         with (
             patch.object(config, "compare", return_value=(report, {}, b"")),
             patch("subprocess.run", return_value=active),

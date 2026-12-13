@@ -14,8 +14,7 @@ forced command. `probes` maps machines to {hosts, lan, mac}: pinged for
 whether they're up, once per machine, and every tile acting on another machine
 names it as `machine`; "windows" for a wakeable one answering as Windows.
 `reboot` and `switch` map tile names to {hosts} for hosts that can be
-rebooted, or whose dotfiles-switch.service (or dotfiles-home-switch.service,
-the homes only) can be started: here when `hosts`
+rebooted, or whose system, test or home switch can be started: here when `hosts`
 is empty, otherwise through the same SSH login, trying each name in turn until
 one connects. `tailscale` likewise maps tiles to {hosts} whose Tailscale can
 be turned on and off, always through that login. `ports` maps tiles to
@@ -100,10 +99,11 @@ ssh_key = sys.argv[3] if len(sys.argv) > 3 else None
 ACTIONS = {"start", "stop", "restart"}
 SWITCH_UNIT = "dotfiles-switch.service"
 HOME_SWITCH_UNIT = "dotfiles-home-switch.service"
-# POST action -> the unit it starts here, also the remote verb's. Both units
+TEST_UNIT = "dotfiles-system-test.service"
+# POST action -> the unit it starts here, also the remote verb's. All three units
 # share one status (services/dotfiles-switch.nix), so they're tracked as one
 # switch.
-SWITCH_ACTIONS = {"switch": SWITCH_UNIT, "home-switch": HOME_SWITCH_UNIT}
+SWITCH_ACTIONS = {"switch": SWITCH_UNIT, "home-switch": HOME_SWITCH_UNIT, "system-test": TEST_UNIT}
 # switch-status (services/_switch-status.nix), for this host's own switch.
 SWITCH_STATUS = os.environ.get("SVCCTL_SWITCH_STATUS")
 # A switch started from here that hasn't begun to run this long after is
@@ -874,7 +874,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = subprocess.run(
                         ["journalctl", "--quiet", "--no-pager", "--boot",
-                         f"--unit={SWITCH_UNIT}", f"--unit={HOME_SWITCH_UNIT}",
+                         *(f"--unit={unit}" for unit in SWITCH_ACTIONS.values()),
                          "--lines=300", "--output=short-iso"],
                         capture_output=True, timeout=15,
                     )

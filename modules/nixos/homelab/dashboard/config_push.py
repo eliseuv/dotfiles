@@ -215,6 +215,7 @@ def ensure_idle():
             "--value",
             "dotfiles-switch.service",
             "dotfiles-home-switch.service",
+            "dotfiles-system-test.service",
         ],
         check=False,
         capture_output=True,
@@ -223,7 +224,7 @@ def ensure_idle():
     states = state.stdout.split()
     if (
         state.returncode
-        or len(states) != 2
+        or len(states) != 3
         or any(s not in (b"inactive", b"failed") for s in states)
     ):
         raise ValueError(

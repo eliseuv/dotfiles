@@ -31,6 +31,7 @@ PROTECTED = {
     "svcctl",
     "dotfiles-switch",
     "dotfiles-home-switch",
+    "dotfiles-system-test",
     "dashboard-signal",
 }
 

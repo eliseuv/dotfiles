@@ -12,7 +12,7 @@
 # and by `last.invocation` once it unloads the inactive unit, which also
 # resets Result to success: a failed run is only known from `last`.
 #
-# dotfiles-home-switch.service shares that status (`last.kind` says which
+# The home switch and system test share that status (`last.kind` says which
 # ran), so the unit shown is whichever is running, else the one whose run
 # `last` is. Else that unit is unloaded, so it's shown as such, never the
 # other's older run; with no `last` at all, dotfiles-switch.service.
@@ -34,9 +34,10 @@ pkgs.writeShellApplication {
     }
     jq --null-input \
       --argjson system "$(show dotfiles-switch.service)" \
+      --argjson systemTest "$(show dotfiles-system-test.service)" \
       --argjson home "$(show dotfiles-home-switch.service)" \
       --slurpfile last <(cat "$status" 2>/dev/null || true) \
-      '[$system, $home] as $units
+      '[$system, $home, $systemTest] as $units
         | ($units | map(select(.ActiveState | IN("activating", "active", "deactivating"))) | first)
           // ($units | map(select(.InvocationID != "" and .InvocationID == $last[0].invocation?)) | first)
           // (if $last[0] then {ActiveState: "inactive", Result: "success", InvocationID: ""} else $system end)

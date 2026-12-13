@@ -187,8 +187,9 @@ class SwitchLogTests(unittest.TestCase):
         self.remote = Mock(return_value=subprocess.CompletedProcess([], 0, "remote output", ""))
         self.ns.update(
             switchable={"Local": {"hosts": []}, "Remote": {"hosts": ["remote"], "user": "remote-control"}},
-            ssh_key="test-key", SWITCH_UNIT="dotfiles-switch.service",
-            HOME_SWITCH_UNIT="dotfiles-home-switch.service", remote_any=self.remote,
+            ssh_key="test-key", remote_any=self.remote,
+            SWITCH_ACTIONS={"switch": "dotfiles-switch.service", "home-switch": "dotfiles-home-switch.service",
+                            "system-test": "dotfiles-system-test.service"},
             subprocess=types.SimpleNamespace(run=self.run, TimeoutExpired=subprocess.TimeoutExpired),
         )
 
@@ -204,6 +205,7 @@ class SwitchLogTests(unittest.TestCase):
         command = self.run.call_args.args[0]
         self.assertIn("--unit=dotfiles-switch.service", command)
         self.assertIn("--unit=dotfiles-home-switch.service", command)
+        self.assertIn("--unit=dotfiles-system-test.service", command)
         self.assertIn("--lines=300", command)
         self.assertIn("--boot", command)
         self.request("Remote")
@@ -233,7 +235,8 @@ class SwitchStartTests(unittest.TestCase):
         self.ns.update(
             switchable={"Local": {"hosts": []}, "Remote": {"hosts": ["remote"], "user": "remote-control"}},
             SWITCH_ACTIONS={"switch": "dotfiles-switch.service",
-                            "home-switch": "dotfiles-home-switch.service"},
+                            "home-switch": "dotfiles-home-switch.service",
+                            "system-test": "dotfiles-system-test.service"},
             SWITCH_STATUS=None, pending_switch={}, remote_switch={}, remote_switch_detail={},
             start_switch_watch=self.watched.append, forget_local_status=Mock(),
             time=types.SimpleNamespace(monotonic=lambda: 0.0),
@@ -253,6 +256,14 @@ class SwitchStartTests(unittest.TestCase):
         self.assertEqual(local, ["systemctl", "--no-block", "start", "dotfiles-home-switch.service"])
         self.assertEqual(self.ns["remote_switch"]["Remote"], "switching")
         self.assertIn("Remote", self.ns["pending_switch"])
+        self.assertEqual(self.watched, ["Remote"])
+
+    def test_system_test_local_and_remote(self):
+        for name in ("Local", "Remote"):
+            handler = self.post("system-test", name)
+            self.assertEqual(handler.host_action.call_args.args[1:],
+                             ("system-test", ["systemctl", "--no-block", "start", "dotfiles-system-test.service"]))
+            self.assertIn(name, self.ns["pending_switch"])
         self.assertEqual(self.watched, ["Remote"])
 
     def test_full_switch_unchanged(self):

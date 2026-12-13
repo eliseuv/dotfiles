@@ -124,7 +124,7 @@ machine's address. `machine` names the entry's machine in `probes`, and is
 | `units` | `{unit, hosts, user, machine}` | Units the tile buttons may start, stop or restart. Ports entries with a unit are named `"<label> · <tile>"`. |
 | `wake` | `{mac, host, user, poweroff, machine}` | Wake-on-LAN targets. `host` is the LAN name that power-off logs in to. |
 | `reboot` | `{hosts, user, machine}` | Hosts that can be rebooted. |
-| `switch` | `{hosts, user, machine}` | Hosts whose `dotfiles-switch` / `dotfiles-home-switch` can be started. |
+| `switch` | `{hosts, user, machine}` | Hosts supporting system switches, system tests and home switches. |
 | `tailscale` | `{hosts, user, machine}` | Hosts whose Tailscale can be toggled. |
 | `ports` | `{hosts, ports, machine}` | TCP ports to report open or closed. |
 | `probes` | machine to `{hosts, lan, mac}` | What to ping to tell a machine is up. Machines it can wake also have their LAN name and MAC. |
@@ -154,7 +154,7 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/config/<tile>/<token>` | POST | tailnet only | Recheck the comparison, commit tracked edits as WIP and push master and missing generation tags atomically |
 | `/api/svc/processes/<tile>` | GET | tailnet only | Host CPU counters, RAM, swap, load and process snapshot |
 | `/api/svc/processes/<tile>/<TERM or KILL>/<pid>/<token>` | POST | tailnet only | Signal one process and report whether it exited within 700 ms |
-| `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of both switch units, capped at 256 KiB |
+| `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of all three switch units, capped at 256 KiB |
 | `/api/svc/<action>/<tile>` | POST | tailnet only | `202 {"ok": true}` on success; see [Actions](#actions) |
 | `/api/svc/login` | GET | tailnet only | Asks the browser for the login, then redirects to `/` |
 | `/api/hosts/<host>[?refresh=1]` | GET | no | The cached report, uptime, addresses and deploy status |
@@ -172,7 +172,7 @@ agent only. Its service runs as the primary user inside the checkout.
 The comparison queries the push destination directly and fetches missing
 history without moving tracking refs. The token covers the destination,
 revisions, tracked diff and proposed tags. Before committing, the service
-rechecks that token and both switch units. The push uses explicit object IDs,
+rechecks that token and all three switch units. The push uses explicit object IDs,
 never forces a ref and leaves the switch result alone. Git authentication uses
 the same SSH agent as the automated switch push.
 
@@ -271,8 +271,10 @@ An answer with a TTL between 65 and 128 is Windows: Linux and the NAS send
 
 ### Switch tracking
 
-A switch runs as `dotfiles-switch.service` or `dotfiles-home-switch.service`
-on its host. Both share one status, so svcctl tracks them as one switch.
+Each host runs `dotfiles-switch.service`, `dotfiles-system-test.service` or
+`dotfiles-home-switch.service`. The units share one status. A system test
+activates NixOS in test mode, then switches every user's Home Manager.
+It skips the system profile change, generation tag and push.
 `switch-status` prints `{ActiveState, Result, InvocationID, last}`, where
 `last` is the status the unit keeps of its latest run: the stage it reached,
 its result, the reason it failed, the generation's tag and the independent
@@ -307,6 +309,7 @@ connect or log in). Any other exit is the forced command's answer.
 | `wake` | `wake` | UDP magic packet to `255.255.255.255:9` | none |
 | `poweroff` | `wake` with `poweroff` | none | `poweroff`, to the LAN name only |
 | `reboot` | `reboot` | `systemctl --no-block --check-inhibitors=no reboot` (polkit) | `reboot` |
+| `system-test` | `switch` | `systemctl --no-block start dotfiles-system-test.service` (polkit) | `system-test` |
 | `switch`, `home-switch` | `switch` | `systemctl --no-block start dotfiles-(home-)switch.service` (polkit) | `switch`, `home-switch` |
 | `tailscale-on`, `tailscale-off` | `tailscale` | none | same verb |
 
@@ -396,7 +399,7 @@ signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 | Enabled by | Verbs |
 |---|---|
 | `remotePowerOff` | `poweroff`, `reboot` |
-| `dotfilesSwitch` | `switch`, `home-switch`, `switch-status`, `switch-log`, `config-status`, `config-push TOKEN`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
+| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `switch-status`, `switch-log`, `config-status`, `config-push TOKEN`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
 | `remoteTailscale` | `tailscale-on`, `tailscale-off`, `tailscale-status` |
 | `remoteUnits` | `start`, `stop`, `restart` or `status` `<unit>`, for each listed unit |
 
@@ -495,9 +498,9 @@ Troubleshooting:
 
 ## Known limitations
 
-- **Concurrent switch starts.** The two switch units exclude each other with
+- **Concurrent switch starts.** The three switch units exclude each other with
   `ExecCondition`, which two simultaneous starts can race. The dashboard
-  disables both buttons while either runs, which is enough for a single
+  disables all three buttons while one runs, which is enough for a single
   operator.
 - **No read-only key.** The host pages read with the command key. A real
   boundary would be a second key pinned to a dispatcher that accepts only the

@@ -18,10 +18,9 @@
 # it failed and the generation's tag.
 #
 # dotfiles-home-switch.service is the same run without the system: pull, then
-# every user's home. It shares the StateDirectory, so the status is always
-# the latest run of either, its `kind` telling them apart, and the dashboard
-# tracks both as one switch. Each refuses to start while the other runs, as
-# they share the checkout.
+# every user's home. dotfiles-system-test.service tests the current checkout
+# and switches every home without pulling, tagging or pushing. All three
+# share a StateDirectory and report their kind in the latest status.
 #
 # Each switch records the commit it built in `revisionsDir`, keyed by the
 # system's store hash, for the dashboard's host pages (_host-report.nix); the
@@ -40,7 +39,7 @@ let
   # The repo is public, so fetching anonymously over HTTPS needs no key.
   upstream = "https://github.com/eliseuv/dotfiles.git";
   # RuntimeDirectory: owned by `user`, gone after each run.
-  systemLink = "/run/dotfiles-switch/system";
+  systemLink = ''"$RUNTIME_DIRECTORY/system"'';
   inherit (config.my.services.dotfilesSwitch) revisionsDir tagsDir;
   keepTags = 20;
 
@@ -115,8 +114,10 @@ let
     set -euo pipefail
     # Pin the revision before the long build. Later local commits must not
     # get published by this run.
-    [ "$(git symbolic-ref --quiet HEAD)" = refs/heads/master ] || exit 1
-    git rev-parse --verify refs/heads/master > "$RUNTIME_DIRECTORY/revision"
+    if [ "$SWITCH_KIND" = system ]; then
+      [ "$(git symbolic-ref --quiet HEAD)" = refs/heads/master ] || exit 1
+      git rev-parse --verify refs/heads/master > "$RUNTIME_DIRECTORY/revision"
+    fi
     nix build --out-link ${systemLink} \
       ".#nixosConfigurations.${config.my.host.name}.config.system.build.toplevel"
   '';
@@ -129,6 +130,14 @@ let
     system=$(readlink -f ${systemLink})
     nix-env --profile /nix/var/nix/profiles/system --set "$system"
     exec "$system/bin/switch-to-configuration" switch
+  '';
+
+  # The test action leaves the system profile and boot entries alone.
+  testActivate = pkgs.writeShellScript "dotfiles-system-test-activate" ''
+    set -euo pipefail
+    export HOME=/root
+    system=$(readlink -f ${systemLink})
+    exec "$system/bin/switch-to-configuration" test
   '';
 
   # Use the same revision for the report, generation tag and push.
@@ -148,6 +157,8 @@ let
   # Then completes the run's status.
   finish = pkgs.writeShellScript "dotfiles-switch-finish" ''
     set -uo pipefail
+    # A skipped ExecCondition must not overwrite the other unit's status.
+    if [ "''${SERVICE_RESULT:-}" = exec-condition ]; then exit 0; fi
     dir=$STATE_DIRECTORY
     tag=""
     revision=$(cat "$RUNTIME_DIRECTORY/revision" 2>/dev/null)
@@ -219,24 +230,28 @@ let
   units = {
     system = "dotfiles-switch";
     home = "dotfiles-home-switch";
+    test = "dotfiles-system-test";
   };
-  # ExecCondition: a non-zero exit skips the unit rather than failing it.
-  # Two starts in the same instant could both pass; the dashboard disables
-  # both buttons while either runs, which leaves only hand-started races.
+  # Oneshot units remain "activating" throughout their work.
   notRunning =
-    unit:
+    kind:
+    let
+      others = lib.remove units.${kind} (lib.attrValues units);
+    in
     pkgs.writeShellScript "dotfiles-switch-not-running" ''
-      if ${config.systemd.package}/bin/systemctl is-active --quiet ${unit}.service; then
-        echo "dotfiles-switch: ${unit}.service is running, skipped" >&2
-        exit 1
-      fi
+      for unit in ${lib.escapeShellArgs others}; do
+        state=$(${config.systemd.package}/bin/systemctl show --property=ActiveState --value "$unit.service")
+        if [[ $state != inactive && $state != failed ]]; then
+          echo "dotfiles-switch: $unit.service is busy or unavailable, skipped" >&2
+          exit 1
+        fi
+      done
     '';
 
   switchService =
     {
       kind,
       description,
-      other,
       steps,
     }:
     {
@@ -266,10 +281,10 @@ let
         WorkingDirectory = repo;
         RuntimeDirectory = units.${kind};
         # The run's status, for _switch-status.nix; read by remote-control
-        # and svcctl. Shared by both units.
+        # and svcctl. Shared by all three units.
         StateDirectory = "dotfiles-switch";
         StateDirectoryMode = "0755";
-        ExecCondition = notRunning other;
+        ExecCondition = notRunning kind;
         # Run in order, stopping at the first failure.
         ExecStart =
           steps
@@ -336,7 +351,6 @@ in
     systemd.services.${units.system} = switchService {
       kind = "system";
       description = "Pull the dotfiles and switch to them";
-      other = units.home;
       # record before activating: a failed activation has already made the
       # new system the profile, and often the running one.
       steps = [
@@ -347,10 +361,18 @@ in
       ];
     };
 
+    systemd.services.${units.test} = switchService {
+      kind = "test";
+      description = "Test the local NixOS configuration and switch every user's home";
+      steps = [
+        "${stage} build ${build}"
+        "+${stage} test ${testActivate}"
+      ];
+    };
+
     systemd.services.${units.home} = switchService {
       kind = "home";
       description = "Pull the dotfiles and switch every user's home to them";
-      other = units.system;
       steps = [ "${stage} pull ${pull}" ];
     };
 
