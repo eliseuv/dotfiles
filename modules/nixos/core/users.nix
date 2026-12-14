@@ -15,6 +15,7 @@
         "libvirtd"
         "dotfiles"
       ];
+      openssh.authorizedKeys.keys = user.sshAuthorizedKeys;
     }
     // lib.optionalAttrs (user.uid != null) { inherit (user) uid; }
     // lib.optionalAttrs user.linger { linger = true; }

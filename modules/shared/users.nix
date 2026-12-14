@@ -35,6 +35,12 @@
               description = "Keep the user manager running with no session logged in.";
             };
 
+            sshAuthorizedKeys = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              description = "Public keys allowed to log in as this user over SSH on every NixOS host the account exists on.";
+            };
+
             git = {
               name = lib.mkOption {
                 type = lib.types.str;
