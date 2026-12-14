@@ -199,7 +199,18 @@ li.service[data-name="GLaDOS"] {
   --host-on: var(--host-glados-on);
   --host-off: var(--host-glados-off);
   --host-unknown: var(--host-glados-unknown);
+  --host-windows: var(--host-glados-windows);
   --host-accent: 255 204 51;
+}
+
+/* Booted into Windows: its own art, and Windows blue for ring and dot. */
+li.service[data-name="GLaDOS"]:has(.svcctl[data-state="windows"]) {
+  --host-image: var(--host-windows);
+  --host-accent: 0 164 239;
+}
+
+li.service[data-name="GLaDOS"] .svcctl[data-state="windows"] .svcctl-state::before {
+  background: rgb(var(--host-accent));
 }
 
 /* Chell's vector portrait and controls use orange Portal accents. */

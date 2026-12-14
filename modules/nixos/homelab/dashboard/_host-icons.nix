@@ -1,5 +1,7 @@
 # Flat character icons with fixed body colors. Only the optics and heart
-# turn dark when off; unknown optics use a neutral outline.
+# turn dark when off; unknown optics use a neutral outline. GLaDOS also has a
+# Windows variant: blue optic on a navy face, for when svcctl sees it booted
+# into Windows.
 let
   inherit (import ./_svg.nix) svgUri;
   variants =
@@ -11,11 +13,12 @@ let
     };
   icon = body: svgUri "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>${body}</svg>";
   shell = "#fff";
-  accent = state: color: if state == "on" then color else "#79858f";
+  lit = state: state == "on" || state == "windows";
+  accent = state: color: if lit state then color else "#79858f";
   optic =
     state: x: y: radius: color:
     "<circle cx='${toString x}' cy='${toString y}' r='${toString radius}' fill='${
-      if state == "on" then
+      if lit state then
         color
       else if state == "off" then
         "#10171e"
@@ -36,11 +39,17 @@ in
     }'/>"
   );
 
-  glados = variants (
-    state:
-    icon "<path d='M14 1v5M18 1v5M13 1Q9 3 9 8M19 1Q23 3 23 8' fill='none' stroke='#69747e' stroke-width='1.4'/><path d='M7 10Q0 17 7 24M25 10Q32 17 25 24' fill='none' stroke='#a4adb5' stroke-width='2'/><path d='M10 8Q16 2 22 8L23 25Q16 32 9 25z' fill='${shell}'/><rect x='12' y='10' width='8' height='15' rx='3' fill='#242b32'/>${
-      optic state 16 18 2.4 "#ffcc33"
-    }"
-  );
+  glados =
+    let
+      draw =
+        state:
+        let
+          windows = state == "windows";
+        in
+        icon "<path d='M14 1v5M18 1v5M13 1Q9 3 9 8M19 1Q23 3 23 8' fill='none' stroke='#69747e' stroke-width='1.4'/><path d='M7 10Q0 17 7 24M25 10Q32 17 25 24' fill='none' stroke='#a4adb5' stroke-width='2'/><path d='M10 8Q16 2 22 8L23 25Q16 32 9 25z' fill='${shell}'/><rect x='12' y='10' width='8' height='15' rx='3' fill='${
+          if windows then "#0a2a6b" else "#242b32"
+        }'/>${optic state 16 18 2.4 (if windows then "#00a4ef" else "#ffcc33")}";
+    in
+    variants draw // { windows = draw "windows"; };
 
 }

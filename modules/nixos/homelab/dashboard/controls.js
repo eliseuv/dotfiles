@@ -618,7 +618,7 @@
         const summary = bar.querySelector(".svcctl-agent-counts");
         summary.textContent = counts ? "Agents · " + counts : "";
       }
-      const words = kinds.unit ? {} : { up: "Online", down: "Offline" };
+      const words = kinds.unit ? {} : { up: "Online", down: "Offline", windows: "Windows" };
       bar.querySelector(".svcctl-state").textContent =
         (words[state] || state) + ping + (away ? " · Away from LAN" : "");
       const switching = bar.querySelector(".svcctl-switch-status");
