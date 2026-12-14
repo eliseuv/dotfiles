@@ -61,6 +61,7 @@
     virtualisation.enable = true;
     remotePowerOff.enable = true;
     dotfilesSwitch = {
+      deployKey.enable = true;
       enable = true;
       allowPrimaryUserTest = true;
     };

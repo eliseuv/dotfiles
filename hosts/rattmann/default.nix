@@ -8,7 +8,10 @@
 
   my.services = {
     tailscale.enable = true;
-    dotfilesSwitch.enable = true;
+    dotfilesSwitch = {
+      enable = true;
+      deployKey.enable = true;
+    };
     # For the dashboard's restart button; the tile has no on/off, as WoL
     # brings it back
     remotePowerOff.enable = true;
