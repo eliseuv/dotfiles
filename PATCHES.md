@@ -52,14 +52,14 @@ Adds memtest86+ to chell's systemd-boot menu, to test its RAM while the cause of
 
 ## codex-astra-6-3
 
-Pins Codex CLI to 0.177.3 while nixpkgs-master supplies a version older than 0.177.1, the minimum for GPT-6.3 Astra with ChatGPT sign-in.
+Pins Codex CLI to 0.177.3 while nixpkgs-master supplies a version older than 0.177.1, the minimum for GPT-6.3 Astra with ChatGPT sign-in. Not applied on chell, which builds nothing this large from source while its freezes are investigated, so chell has no Astra.
 
 - **Module**: [`modules/home/patches/codex-astra-6-3.nix`](modules/home/patches/codex-astra-6-3.nix)
 - **Upstream**: none known
 - **Remove when**: The locked nixpkgs-master provides Codex CLI 0.177.1 or later. The override stops applying automatically at that version.
 - **Added**: 2026-12-12
 - **Status** (2026-12-12): The locked nixpkgs-master provides Codex CLI 0.175.0.
-- **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
+- **Active on**: evf@GLaDOS, evf@rattmann, evf@tardis, evf@wheatley
 
 ## hyprpaper-wait-for-hyprland
 

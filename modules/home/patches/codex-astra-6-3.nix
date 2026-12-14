@@ -5,8 +5,16 @@
   ...
 }:
 {
+  # Not on chell: the pinned version isn't in the binary cache, and building
+  # it from source there coincided with hard freezes (chell-freeze-memtest).
+  # chell keeps nixpkgs-master's cached Codex CLI.
   config =
-    lib.mkIf (config.programs.codex.enable && lib.versionOlder pkgs-master.codex.version "0.177.1")
+    lib.mkIf
+      (
+        config.programs.codex.enable
+        && config.my.host.name != "chell"
+        && lib.versionOlder pkgs-master.codex.version "0.177.1"
+      )
       {
         programs.codex.package = lib.mkForce (
           pkgs-master.codex.overrideAttrs (
@@ -27,6 +35,8 @@
           description = ''
             Pins Codex CLI to 0.177.3 while nixpkgs-master supplies a version
             older than 0.177.1, the minimum for GPT-6.3 Astra with ChatGPT sign-in.
+            Not applied on chell, which builds nothing this large from source
+            while its freezes are investigated, so chell has no Astra.
           '';
           upstream = [ ];
           removeWhen = ''
