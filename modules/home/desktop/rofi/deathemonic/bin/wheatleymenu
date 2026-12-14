@@ -209,7 +209,7 @@ sub=$(printf '%s\n' "${sublabels[@]}" | menu "$tile")
 
 # Confirmations as the dashboard's.
 case "${actions[$sub]}" in
-ssh) "$TERMINAL" -e ssh "$ssh_host" & ;;
+ssh) "$TERMINAL" -e ssh -t "$ssh_host" mux-attach & ;;
 wake) post wake "$tile" "Wake sent" ;;
 page) chromium "$base/hosts/?host=$page" & ;;
 ports) ports_menu "$tile" "$ports_host" ;;
