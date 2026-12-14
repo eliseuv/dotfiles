@@ -167,8 +167,14 @@ let
     if [ "''${SERVICE_RESULT:-}" = exec-condition ]; then exit 0; fi
     dir=$STATE_DIRECTORY
     tag=""
-    revision=$(cat "$RUNTIME_DIRECTORY/revision" 2>/dev/null)
     built=$(readlink -f ${systemLink} 2>/dev/null)
+    revision=$(cat "$RUNTIME_DIRECTORY/revision" 2>/dev/null)
+    # A run started from an older definition of the unit may not have written
+    # it; `record` keeps the same commit for the built system.
+    if [ -z "$revision" ] && [ -n "$built" ]; then
+      system=$(basename "$built")
+      revision=$(cat ${revisionsDir}/"''${system%%-*}" 2>/dev/null)
+    fi
     if [ "$SWITCH_KIND" = system ] && [ -n "$built" ] && [ "$(readlink -f /nix/var/nix/profiles/system)" = "$built" ] \
       && tagged=$(SWITCH_REVISION="$revision" ${lib.getExe pkgs.just} tag-gen); then
       read -r tag outcome <<<"$tagged"
@@ -183,10 +189,27 @@ let
       fi
     fi
 
+    status=$(jq --compact-output --arg run "$INVOCATION_ID" \
+      'select(.invocation == $run)' "$dir/status.json" 2>/dev/null)
+    [ -n "$status" ] || status=$(jq --null-input --compact-output --arg run "$INVOCATION_ID" '{invocation: $run}')
     result=''${SERVICE_RESULT:-unknown}
+    message=""
+    # systemd ends a oneshot with success when it drops the rest of its
+    # command list, which it does when the switch re-executes it and the
+    # running step's command line is no longer in the unit.
+    stage=$(jq --raw-output '.stage // empty' <<<"$status")
+    if [ "$result" = success ] && [ "$stage" != "$SWITCH_FINAL_STAGE" ]; then
+      result=interrupted
+      message="the run ended after ''${stage:-its start}, before $SWITCH_FINAL_STAGE; systemd dropped the remaining steps"
+      echo "dotfiles-switch: $message" >&2
+    fi
     push=""
     push_message=""
-    if [ "$result" = success ] && [ "$SWITCH_KIND" = system ] && [ -n "$revision" ]; then
+    if [ "$result" = success ] && [ "$SWITCH_KIND" = system ] && [ -z "$revision" ]; then
+      push=failed
+      push_message="push failed: no revision recorded for this run"
+      echo "dotfiles-switch: $push_message, switch succeeded" >&2
+    elif [ "$result" = success ] && [ "$SWITCH_KIND" = system ]; then
       # Only this host's deploy key, never the primary user's agent: the push
       # must work with nobody logged in. A missing key, rejected ref or
       # unreachable remote must not turn a successful switch into a failure.
@@ -237,8 +260,7 @@ let
         echo "dotfiles-switch: $push_message, switch succeeded" >&2
       fi
     fi
-    message=""
-    if [ "$result" != success ]; then
+    if [ "$result" != success ] && [ -z "$message" ]; then
       # The step's own reason, else the first error nix or git gave (an
       # evaluation error's first `error:` line is bare; its cause follows,
       # indented), else just how it ended.
@@ -247,9 +269,6 @@ let
         '^[[:space:]]*(error|fatal): .+' "$dir/stderr" 2>/dev/null | sed 's/^[[:space:]]*//')
       [ -n "$message" ] || message="$result (''${EXIT_STATUS:-?})"
     fi
-    status=$(jq --compact-output --arg run "$INVOCATION_ID" \
-      'select(.invocation == $run)' "$dir/status.json" 2>/dev/null)
-    [ -n "$status" ] || status=$(jq --null-input --compact-output --arg run "$INVOCATION_ID" '{invocation: $run}')
     jq --null-input --argjson status "$status" --arg result "$result" \
       --arg push "$push" --arg push_message "$push_message" --arg message "''${message:0:500}" --arg tag "$tag" --argjson now "$(date +%s)" \
       '$status + {result: $result, push: ($push | if . == "" then null end), push_message: ($push_message | if . == "" then null end), message: ($message | if . == "" then null end), tag: ($tag | if . == "" then null end), finished_at: $now}' \
@@ -297,7 +316,11 @@ let
       inherit description;
       # Switching would otherwise restart the very unit doing the switch.
       restartIfChanged = false;
-      environment.SWITCH_KIND = kind;
+      environment = {
+        SWITCH_KIND = kind;
+        # For finish to tell a complete run from one systemd cut short.
+        SWITCH_FINAL_STAGE = if otherUsers != [ ] then "home-others" else "home";
+      };
       path = [
         config.nix.package
         # `sh` for just's recipes.
