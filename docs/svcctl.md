@@ -299,7 +299,8 @@ activates NixOS in test mode, then switches every user's Home Manager.
 It skips the system profile change, generation tag and push.
 `switch-status` prints `{ActiveState, Result, InvocationID, last}`, where
 `last` is the status the unit keeps of its latest run: the stage it reached,
-its result, the reason it failed, the generation's tag and the independent
+its result (systemd's, or `interrupted` when the run ended before its last
+stage), the reason it failed, the generation's tag and the independent
 `push` outcome (`success`, `failed` or null when no push was attempted).
 
 - **Telling runs apart.** `start --no-block` returns before the run begins,

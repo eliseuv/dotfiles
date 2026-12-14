@@ -443,7 +443,9 @@ Hosts also export the raw tag object to `/var/lib/dotfiles-switch/tags`.
 Wheatley collects missing tags after switches and every 15 minutes. Its
 publisher can publish a tag once its commit is on GitHub.
 The page shows the stage a switch is
-at and, when one fails, the stage and reason. `just system-switch`,
+at and, when one fails, the stage and reason. A run that systemd ended
+before its last stage (the switch changed the running unit) is reported as
+`interrupted`, never as a success, and pushes nothing. `just system-switch`,
 `system-boot` and `system-test` refuse to run while a dashboard switch is in
 progress. **Home only** does the same pull, then switches every user's
 Home Manager on that host, leaving the system as it is; it tags nothing, and
