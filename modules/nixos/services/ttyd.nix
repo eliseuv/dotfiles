@@ -1,6 +1,7 @@
-# ttyd web terminal running herdr as the primary user. A system unit rather
-# than a home-manager user service so it runs without a login session; the
-# in-terminal tooling (lrzsz, sixel) stays in modules/home/remote/ttyd.nix.
+# ttyd web terminal attaching the primary user's multiplexer (mux-attach). A
+# system unit rather than a home-manager user service so it runs without a
+# login session; the in-terminal tooling (lrzsz, sixel) stays in
+# modules/home/remote/ttyd.nix.
 #
 # No login of its own: every instance sits behind wheatley's dashboard nginx,
 # which asks for the dashboard password (dashboard/controls.nix), so one
@@ -19,7 +20,8 @@ let
   # arguments to a shell as code or through to herdr.
   terminal = pkgs.writeShellScript "dashboard-terminal" ''
     if [ "$#" -eq 0 ]; then
-      exec ${pkgs.zsh}/bin/zsh -lc 'exec ${lib.getExe pkgs.herdr} --session ttyd'
+      # The home's mux-attach, so the dashboard and SSH share one session
+      exec ${pkgs.zsh}/bin/zsh -lc 'exec mux-attach'
     fi
     if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^[a-f0-9]{64}$ ]]; then
       exit 1
