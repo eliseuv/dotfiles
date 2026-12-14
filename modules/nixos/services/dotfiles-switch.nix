@@ -22,6 +22,10 @@
 # and switches every home without pulling, tagging or pushing. All three
 # share a StateDirectory and report their kind in the latest status.
 #
+# Pushes use this host's deploy key alone (_deploy-key.nix), once
+# my.services.dotfilesSwitch.deployKey.enable is set; without it the push is
+# reported as failed.
+#
 # Each switch records the commit it built in `revisionsDir`, keyed by the
 # system's store hash, for the dashboard's host pages (_host-report.nix); the
 # Justfile's record-gen does the same for switches by hand. Kept out of the
@@ -42,6 +46,8 @@ let
   systemLink = ''"$RUNTIME_DIRECTORY/system"'';
   inherit (config.my.services.dotfilesSwitch) revisionsDir tagsDir;
   keepTags = 20;
+  deployKeyEnabled = config.my.services.dotfilesSwitch.deployKey.enable;
+  deployKey = import ./_deploy-key.nix { inherit config pkgs; };
 
   # Runs one step of the unit as stage `name` of this run's status, keeping
   # its stderr for the finish step to find the reason in should it fail. A
@@ -179,23 +185,56 @@ let
 
     result=''${SERVICE_RESULT:-unknown}
     push=""
+    push_message=""
     if [ "$result" = success ] && [ "$SWITCH_KIND" = system ] && [ -n "$revision" ]; then
-      # Use the primary user's existing agent. A missing key, diverged master
-      # or unreachable remote must not turn a successful switch into a failure.
-      export SSH_AUTH_SOCK="/run/user/$UID/gnupg/S.gpg-agent.ssh"
+      # Only this host's deploy key, never the primary user's agent: the push
+      # must work with nobody logged in. A missing key, rejected ref or
+      # unreachable remote must not turn a successful switch into a failure.
       export GIT_TERMINAL_PROMPT=0
-      export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=8"
       refs=("$revision:refs/heads/master")
       if [ -n "$tag" ]; then
         refs+=("refs/tags/$tag:refs/tags/$tag")
       fi
-      echo "dotfiles-switch: pushing ''${refs[*]} to origin"
-      if timeout --kill-after=5s 30s git push --atomic --no-follow-tags origin "''${refs[@]}"; then
-        push=success
-        echo "dotfiles-switch: push to origin succeeded"
+      ${
+        if deployKeyEnabled then
+          ''
+            export GIT_SSH_COMMAND=${lib.escapeShellArg deployKey.sshCommand}
+            echo "dotfiles-switch: pushing ''${refs[*]} to ${deployKey.pushUrl}"
+            if [ ! -r ${deployKey.keyPath} ]; then
+              push=failed
+              push_message="deploy key unreadable"
+              echo "dotfiles-switch: ${deployKey.keyPath} is missing or unreadable" >&2
+            else
+              pushed=0
+              out=$(timeout --kill-after=5s 30s git push --atomic --no-follow-tags ${deployKey.pushUrl} "''${refs[@]}" 2>&1) || pushed=$?
+              [ -z "$out" ] || echo "$out" >&2
+              if [ "$pushed" = 0 ]; then
+                push=success
+              else
+                push=failed
+                # Order matters: a refused key also ends in "failed to push".
+                if [ "$pushed" = 124 ] || [ "$pushed" = 137 ] || grep -qiE 'could not resolve|timed out|connection (refused|closed|reset)|network is unreachable|no route to host' <<<"$out"; then
+                  push_message="push failed: network"
+                elif grep -qiE 'permission denied|host key verification failed|permission to .* denied|read-only|publickey' <<<"$out"; then
+                  push_message="push failed: deploy key refused or not authorized"
+                elif grep -qiE 'rejected|non-fast-forward|failed to update ref' <<<"$out"; then
+                  push_message="push failed: remote rejected the refs"
+                else
+                  push_message="push failed"
+                fi
+              fi
+            fi
+          ''
+        else
+          ''
+            push=failed
+            push_message="no deploy key configured on this host"
+          ''
+      }
+      if [ "$push" = success ]; then
+        echo "dotfiles-switch: push succeeded"
       else
-        push=failed
-        echo "dotfiles-switch: push to origin failed, switch succeeded" >&2
+        echo "dotfiles-switch: $push_message, switch succeeded" >&2
       fi
     fi
     message=""
@@ -212,8 +251,8 @@ let
       'select(.invocation == $run)' "$dir/status.json" 2>/dev/null)
     [ -n "$status" ] || status=$(jq --null-input --compact-output --arg run "$INVOCATION_ID" '{invocation: $run}')
     jq --null-input --argjson status "$status" --arg result "$result" \
-      --arg push "$push" --arg message "''${message:0:500}" --arg tag "$tag" --argjson now "$(date +%s)" \
-      '$status + {result: $result, push: ($push | if . == "" then null end), message: ($message | if . == "" then null end), tag: ($tag | if . == "" then null end), finished_at: $now}' \
+      --arg push "$push" --arg push_message "$push_message" --arg message "''${message:0:500}" --arg tag "$tag" --argjson now "$(date +%s)" \
+      '$status + {result: $result, push: ($push | if . == "" then null end), push_message: ($push_message | if . == "" then null end), message: ($message | if . == "" then null end), tag: ($tag | if . == "" then null end), finished_at: $now}' \
       > "$dir/status.json.new"
     mv --force "$dir/status.json.new" "$dir/status.json"
   '';
@@ -331,8 +370,17 @@ in
     # host-report runs as remote-control, or as svcctl on the dashboard host.
     systemd.tmpfiles.rules = [ "d ${revisionsDir} 0755 ${user} - -" ];
 
+    # The host's deploy key, for both unattended pushes (_deploy-key.nix).
+    # Readable by the primary user alone, whose services push.
+    sops.secrets = lib.mkIf config.my.services.dotfilesSwitch.deployKey.enable {
+      ${deployKey.secret} = {
+        owner = user;
+        mode = "0400";
+      };
+    };
+
     # Only the dashboard agent can request a comparison or a confirmed push.
-    # The checkout and SSH agent stay with the primary user.
+    # The checkout and deploy key stay with the primary user.
     systemd.sockets.dashboard-config = {
       wantedBy = [ "sockets.target" ];
       socketConfig = {
@@ -350,6 +398,12 @@ in
         pkgs.openssh
         config.systemd.package
       ];
+      # Without them config_push.py refuses to push at all.
+      environment = lib.mkIf config.my.services.dotfilesSwitch.deployKey.enable {
+        DOTFILES_PUSH_URL = deployKey.pushUrl;
+        DOTFILES_PUSH_SSH = deployKey.sshCommand;
+        DOTFILES_PUSH_KEY = deployKey.keyPath;
+      };
       serviceConfig = {
         User = user;
         WorkingDirectory = repo;

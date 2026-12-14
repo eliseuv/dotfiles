@@ -17,6 +17,7 @@
       dotfilesSwitch = {
         enable = lib.mkEnableOption "dotfiles-switch.service, which pulls origin/master and switches to it, and the generation reports of the homelab dashboard's host pages";
         allowPrimaryUserTest = lib.mkEnableOption "passwordless activation of the local system test unit by the primary user (effectively root access through the editable checkout)";
+        deployKey.enable = lib.mkEnableOption "pushing with this host's own GitHub deploy key (sops secret dotfiles/deploy-key in secrets/hosts/<host>.yaml); enable it once the key is provisioned (README)";
         revisionsDir = lib.mkOption {
           type = lib.types.str;
           default = "/var/lib/dotfiles-revisions";
