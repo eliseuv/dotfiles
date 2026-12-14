@@ -39,6 +39,17 @@ Disables broot's Nushell integration, so Nushell has no `br`. The launcher of br
 - **Status** (2026-11-29): Seen on GLaDOS with Nushell 0.117.0 and broot 1.61.0. nixpkgs master also has broot 1.61.0.
 - **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
 
+## chell-freeze-memtest
+
+Adds memtest86+ to chell's systemd-boot menu, to test its RAM while the cause of its hard freezes is unknown. A diagnostic, not a fix: no upstream defect is known.
+
+- **Module**: [`modules/nixos/patches/chell-freeze-memtest.nix`](modules/nixos/patches/chell-freeze-memtest.nix)
+- **Upstream**: none known
+- **Remove when**: memtest86+ has completed at least one full pass on chell, and the freezes are explained or have stopped (no boot in `journalctl --list-boots` ends without a shutdown during heavy builds).
+- **Added**: 2026-12-14
+- **Status** (2026-12-14): On 2026-12-14 chell froze with no log during two large home builds (14:26, 15:47), on two generations with the same kernel, then froze about 4 s into two boots in a row and booted normally a few minutes later. No out-of-memory, lockup or machine-check messages were logged. memtest86+ not run yet.
+- **Active on**: chell
+
 ## codex-astra-6-3
 
 Pins Codex CLI to 0.177.3 while nixpkgs-master supplies a version older than 0.177.1, the minimum for GPT-6.3 Astra with ChatGPT sign-in.
