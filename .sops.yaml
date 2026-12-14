@@ -24,6 +24,11 @@ creation_rules:
     - age:
       - *primary
       - *rattmann
+  - path_regex: secrets/hosts/chell\.yaml$
+    key_groups:
+    - age:
+      - *primary
+      - *chell
   # GLaDOS's Pluto, reverse-proxied by wheatley
   - path_regex: secrets/shared/pluto-GLaDOS\.yaml$
     key_groups:
