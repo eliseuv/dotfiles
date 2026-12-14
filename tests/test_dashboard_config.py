@@ -26,9 +26,12 @@ class ConfigPush(TestCase):
                     "GIT_CONFIG_GLOBAL": "/dev/null",
                     "GIT_ALLOW_PROTOCOL": "file",
                     "HOME": str(root),
+                    "DOTFILES_PUSH_URL": str(root / "remote.git"),
+                    "DOTFILES_PUSH_KEY": str(root / "deploy-key"),
                 },
             )
         )
+        (root / "deploy-key").write_text("key\n")
         self.git("init", "-q", "--bare", "--initial-branch=master", "remote.git")
         self.git("init", "-q", "--initial-branch=master", "host")
         self.enterContext(contextlib.chdir(root / "host"))
@@ -138,6 +141,35 @@ class ConfigPush(TestCase):
             config.publish("host", report["token"], check_idle=Mock())
         self.assertEqual(self.compare()["ahead"], 1)
         self.assertEqual(self.compare()["changed"], 0)
+
+    def test_push_needs_the_deploy_key(self):
+        command = "config-push " + "a" * 64
+        with patch.dict(os.environ):
+            os.environ.pop("DOTFILES_PUSH_URL")
+            with self.assertRaisesRegex(ValueError, "No deploy key"):
+                config.serve("host", command)
+        with patch.dict(os.environ, {"DOTFILES_PUSH_KEY": "/nonexistent"}):
+            with self.assertRaisesRegex(ValueError, "missing or unreadable"):
+                config.serve("host", command)
+
+    def test_push_failures_are_told_apart(self):
+        def failing(stderr):
+            error = subprocess.CalledProcessError(1, "git", stderr=stderr)
+            return patch.object(config.subprocess, "run", side_effect=error)
+
+        for stderr, expected in (
+            (b"git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.\n", "deploy key"),
+            (b"Host key verification failed.\nfatal: Could not read from remote repository.\n", "deploy key"),
+            (b"ssh: Could not resolve hostname github.com\nfatal: Could not read from remote repository.\n", "Network"),
+            (b" ! [remote rejected] master -> master (cannot lock ref)\nerror: failed to push some refs\n", "rejected"),
+        ):
+            with failing(stderr), self.assertRaisesRegex(ValueError, expected) as caught:
+                config.git("push")
+            self.assertNotIn("github.com:", str(caught.exception))
+        timeout = subprocess.TimeoutExpired("git", 1)
+        with patch.object(config.subprocess, "run", side_effect=timeout):
+            with self.assertRaisesRegex(ValueError, "timed out"):
+                config.git("push")
 
     def test_remote_guard_and_fixed_verbs(self):
         ns = definitions("svcctl.py")

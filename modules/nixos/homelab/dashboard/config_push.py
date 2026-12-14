@@ -14,6 +14,21 @@ SOCKET = "/run/dashboard-config.sock"
 MASTER = "refs/heads/master"
 
 
+# Network is tested before authentication and rejection: a failed connection
+# or refused key also ends in "failed to push some refs".
+NETWORK = re.compile(
+    rb"could not resolve|timed out|connection (refused|closed|reset)"
+    rb"|network is unreachable|no route to host",
+    re.IGNORECASE,
+)
+AUTH = re.compile(
+    rb"permission denied|authentication failed|host key verification failed"
+    rb"|permission to .* denied|read-only|publickey",
+    re.IGNORECASE,
+)
+REJECTED = re.compile(rb"rejected|non-fast-forward|failed to update ref", re.IGNORECASE)
+
+
 def git(*args, timeout=12):
     try:
         return subprocess.run(
@@ -24,16 +39,25 @@ def git(*args, timeout=12):
         ).stdout
     except subprocess.CalledProcessError as exc:
         # Git's raw diagnostics can include credentials in URLs.
-        if b"Permission denied" in exc.stderr or b"Authentication failed" in exc.stderr:
+        if NETWORK.search(exc.stderr):
             raise ValueError(
-                "Git authentication failed. Check the primary user's SSH access."
+                "Network failure reaching GitHub. Retry when the host is online."
             ) from exc
-        if b"rejected" in exc.stderr:
+        if AUTH.search(exc.stderr):
+            raise ValueError(
+                "GitHub refused this host's deploy key. Check that it is "
+                "registered with write access (README, deploy keys)."
+            ) from exc
+        if REJECTED.search(exc.stderr):
             raise ValueError(
                 "Origin rejected the push. Check the remote again."
             ) from exc
         raise ValueError(
             f"Git {args[0]} failed. Check the checkout and origin on this host."
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(
+            f"Git {args[0]} timed out. Check the network and retry."
         ) from exc
 
 
@@ -167,7 +191,9 @@ def publish(host, token, *, check_idle):
             "push",
             "--atomic",
             "--no-follow-tags",
-            "origin",
+            # The pinned repository, over the deploy key; "origin" only where
+            # none is configured (tests).
+            os.environ.get("DOTFILES_PUSH_URL", "origin"),
             f"{revision}:{MASTER}",
             *(f"{sha}:{ref}" for ref, sha in tags.items()),
             timeout=25,
@@ -194,6 +220,10 @@ def serve(host, command):
     match = re.fullmatch(r"config-push ([0-9a-f]{64})", command)
     if not match:
         raise ValueError("Invalid config action.")
+    if "DOTFILES_PUSH_URL" not in os.environ:
+        raise ValueError("No deploy key is configured on this host. See the README.")
+    if not os.access(os.environ.get("DOTFILES_PUSH_KEY", ""), os.R_OK):
+        raise ValueError("This host's deploy key is missing or unreadable.")
     # Serialize manual pushes and the switch's initial checkout changes.
     lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -235,11 +265,13 @@ def ensure_idle():
 if __name__ == "__main__":
     try:
         if sys.argv[1] == "serve":
+            # Never the personal agent or SSH config. Without a deploy key
+            # the push is refused and ssh is replaced by a failing command.
             os.environ.update(
-                SSH_AUTH_SOCK=f"/run/user/{os.getuid()}/gnupg/S.gpg-agent.ssh",
-                GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=8",
+                GIT_SSH_COMMAND=os.environ.get("DOTFILES_PUSH_SSH", "false"),
                 GIT_TERMINAL_PROMPT="0",
             )
+            os.environ.pop("SSH_AUTH_SOCK", None)
             result = serve(sys.argv[2], sys.stdin.readline(128).rstrip("\n"))
         else:
             result = request(sys.argv[1])

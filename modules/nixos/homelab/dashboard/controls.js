@@ -625,7 +625,7 @@
       switching.hidden = !succeeded && switchState !== "switching" && switchState !== "failed";
       const update = switchDetail.kind === "test" ? "System test + home" :
         homeRun ? "Home update" : "System + home update";
-      switching.title = [finished, switchReason].filter(Boolean).join(" · ");
+      switching.title = [finished, switchReason, switchDetail.push_message].filter(Boolean).join(" · ");
       if (succeeded) {
         const push = switchDetail.push === "failed" ? " · push failed" : switchDetail.push === "success" ? " · pushed" : "";
         switching.textContent = `${update} succeeded${push}${finished ? " · " + finished : ""}`;
