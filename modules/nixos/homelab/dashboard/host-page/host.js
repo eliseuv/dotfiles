@@ -164,7 +164,7 @@
       id: "switch",
       action: "switch",
       unit: "dotfiles-switch",
-      label: "System + home",
+      label: "Full switch",
       noun: "switch",
       confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch? On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
@@ -267,7 +267,7 @@
   };
 
   const renderStages = (state) => {
-    const { stage, started_at, finished_at, result } = state === "unknown" ? {} : switchDetail || {};
+    const { stage, started_at, finished_at, result, push, push_message } = state === "unknown" ? {} : switchDetail || {};
     const live = state === "switching";
     const end = live ? Date.now() / 1000 : finished_at;
     document.getElementById("duration").textContent = started_at && end
@@ -276,11 +276,19 @@
     if (runKind() === "system") steps.push(["build", "Build"], ["record", "Record"], ["activate", "Activate"]);
     steps.push(["home", "Home"]);
     if (stage === "home-others") steps.push(["home-others", "Other users"]);
+    // Not a stage of the unit: finish pushes after the last one, and reports
+    // the outcome apart from the run's result.
+    if (runKind() === "system") steps.push(["push", "Push"]);
     const index = steps.findIndex(([key]) => key === stage);
     const list = document.getElementById("stages");
     list.hidden = index < 0 || (!live && state !== "failed" && result !== "success");
     if (list.hidden) return;
-    list.replaceChildren(...steps.map(([, label], i) => {
+    list.replaceChildren(...steps.map(([key, label], i) => {
+      if (key === "push") {
+        const outcome = push === "success" ? "done" : push === "failed" ? "failed" : "";
+        return el("li", { class: outcome, title: push_message || false },
+          outcome === "done" ? "✓ " + label : label);
+      }
       const done = i < index || (i === index && state === "idle" && result === "success");
       const active = !done && i === index;
       return el("li", { class: done ? "done" : active ? state : "", "aria-current": active && "step" },
@@ -302,7 +310,7 @@
   const renderActivity = (state) => {
     const detail = switchDetail || {};
     const stage = stageLabels[detail.stage] || detail.stage;
-    const label = { system: "System + home update", home: "Home update", test: "System test + home" }[runKind()];
+    const label = { system: "Full switch", home: "Home update", test: "System test + home" }[runKind()];
     let outcome = "unknown";
     let heading = "Update status unavailable";
     let reason = "Refresh to check the host before trying again.";

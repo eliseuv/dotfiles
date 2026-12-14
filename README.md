@@ -425,7 +425,7 @@ The test skips pulling, committing, tagging and pushing. It can restart live
 services. Deploy the updated configuration on Wheatley and the target host
 before using this button.
 
-**System + home** uses the existing dashboard login and rebases local commits onto
+**Full switch** uses the existing dashboard login and rebases local commits onto
 master before building, activating, and switching Home Manager. Uncommitted
 changes to tracked files are first committed as a `wip:` commit. The service
 refuses other branches and aborts a conflicting rebase. After a successful
