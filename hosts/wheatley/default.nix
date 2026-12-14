@@ -19,6 +19,7 @@ in
       deployKey.enable = true;
       enable = true;
       allowPrimaryUserTest = true;
+      allowPrimaryUserSwitch = true;
     };
     beszelAgent.enable = true;
     # Central git hub for every host's projects (modules/nixos/services/git-hub.nix)

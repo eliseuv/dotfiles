@@ -52,6 +52,7 @@
       deployKey.enable = true;
       enable = true;
       allowPrimaryUserTest = true;
+      allowPrimaryUserSwitch = true;
     };
     beszelAgent.enable = true;
     remoteTailscale.enable = true;

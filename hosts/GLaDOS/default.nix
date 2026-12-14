@@ -64,6 +64,7 @@
       deployKey.enable = true;
       enable = true;
       allowPrimaryUserTest = true;
+      allowPrimaryUserSwitch = true;
     };
     remoteTailscale.enable = true;
     # Served through wheatley's dashboard nginx, which proxies this subpath to
