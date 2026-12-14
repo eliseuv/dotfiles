@@ -40,6 +40,11 @@ technical discussions, not an assistant serving requests.
   dashboard. On an approved host run exactly
   `systemctl start dotfiles-system-test.service`. This approval does not
   cover a permanent switch, reboot or push.
+- A **full switch** follows the same rule, with its own approval each time:
+  name the host, say it pulls origin/master (rebasing local commits onto
+  it), switches the system and every home, tags the generation and pushes.
+  On an approved host run exactly `systemctl start dotfiles-switch.service`.
+  It does not cover a reboot.
 - Projects are self-contained: each repository's flake provides everything it
   needs. If something is missing from the current environment, ask to modify
   the project's flake rather than installing it elsewhere.

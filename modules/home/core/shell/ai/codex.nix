@@ -32,6 +32,23 @@
             not_match = ["systemctl status dotfiles-system-test.service", "systemctl start dotfiles-switch.service"],
           )
         '';
+
+    rules.full-switch =
+      lib.mkIf
+        (
+          config.my.services.dotfilesSwitch.enable
+          && config.my.services.dotfilesSwitch.allowPrimaryUserSwitch
+          && config.home.username == config.my.host.primaryUser
+        )
+        ''
+          prefix_rule(
+            pattern = [["systemctl", "/run/current-system/sw/bin/systemctl"], "start", ["dotfiles-switch.service", "dotfiles-switch"]],
+            decision = "prompt",
+            justification = "Ask the user before each full switch, which also tags and pushes.",
+            match = ["systemctl start dotfiles-switch.service", "/run/current-system/sw/bin/systemctl start dotfiles-switch"],
+            not_match = ["systemctl status dotfiles-switch.service", "systemctl start dotfiles-system-test.service"],
+          )
+        '';
   };
 
 }

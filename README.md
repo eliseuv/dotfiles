@@ -412,6 +412,12 @@ agreement requires direct approval for each run and retry, and Codex has
 a prompt rule for the command. Other processes running as the primary user
 can start the unit without that conversation.
 
+`allowPrimaryUserSwitch`, set on the same hosts, does the same for
+`systemctl start dotfiles-switch.service`, the full switch. It grants no more
+access, since that unit also builds the editable checkout, but it also tags
+and pushes. The agreement asks for approval of each full switch, and Codex
+has a prompt rule for it too.
+
 In **History**, search by number, revision, version or status. Expand a row
 to see changes since the preceding kept generation. **Filter in Compare**
 opens those changes with package search and change filters. In **Compare**,
