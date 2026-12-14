@@ -306,11 +306,93 @@ let
       done
     '';
 
+  homeSwitchSelf = pkgs.writeShellScript "dotfiles-switch-home" ''
+    exec ${lib.getExe pkgs.just} home-switch-self
+  '';
+
+  # Each unit's steps, run in order, stopping at the first failure. `root`
+  # steps run with systemd's `+`.
+  steps =
+    let
+      home = [
+        {
+          name = "home";
+          script = homeSwitchSelf;
+        }
+      ]
+      ++ lib.optional (otherUsers != [ ]) {
+        name = "home-others";
+        script = homeSwitchOthers;
+        root = true;
+      };
+    in
+    {
+      # record before activating: a failed activation has already made the
+      # new system the profile, and often the running one.
+      system = [
+        {
+          name = "pull";
+          script = pull;
+        }
+        {
+          name = "build";
+          script = build;
+        }
+        {
+          name = "record";
+          script = record;
+        }
+        {
+          name = "activate";
+          script = activate;
+          root = true;
+        }
+      ]
+      ++ home;
+      test = [
+        {
+          name = "build";
+          script = build;
+        }
+        {
+          name = "test";
+          script = testActivate;
+          root = true;
+        }
+      ]
+      ++ home;
+      home = [
+        {
+          name = "pull";
+          script = pull;
+        }
+      ]
+      ++ home;
+    };
+
+  # The units run their steps through these fixed paths, never store paths.
+  # Activation re-executes systemd, which resumes a running unit's command
+  # list only if the command it is running is still in the unit, path and
+  # arguments alike. A store path would change with the step's script, so
+  # the first switch onto a changed step would end the run after activating.
+  # Through /etc the commands stay the same, and the steps after activation
+  # run the new generation's scripts.
+  etcDir = "dotfiles-switch";
+  stagePath = "/etc/${etcDir}/stage";
+  stepPath = kind: name: "/etc/${etcDir}/${units.${kind}}/${name}";
+  stepsEtc = lib.listToAttrs (
+    lib.concatMap (
+      kind:
+      map (
+        step: lib.nameValuePair "${etcDir}/${units.${kind}}/${step.name}" { source = step.script; }
+      ) steps.${kind}
+    ) (lib.attrNames steps)
+  );
+
   switchService =
     {
       kind,
       description,
-      steps,
     }:
     {
       inherit description;
@@ -319,7 +401,7 @@ let
       environment = {
         SWITCH_KIND = kind;
         # For finish to tell a complete run from one systemd cut short.
-        SWITCH_FINAL_STAGE = if otherUsers != [ ] then "home-others" else "home";
+        SWITCH_FINAL_STAGE = (lib.last steps.${kind}).name;
       };
       path = [
         config.nix.package
@@ -347,11 +429,10 @@ let
         StateDirectory = "dotfiles-switch";
         StateDirectoryMode = "0755";
         ExecCondition = notRunning kind;
-        # Run in order, stopping at the first failure.
-        ExecStart =
-          steps
-          ++ [ "${stage} home ${lib.getExe pkgs.just} home-switch-self" ]
-          ++ lib.optional (otherUsers != [ ]) "+${stage} home-others ${homeSwitchOthers}";
+        ExecStart = map (
+          step:
+          "${lib.optionalString (step.root or false) "+"}${stagePath} ${step.name} ${stepPath kind step.name}"
+        ) steps.${kind};
         # `-`: tagging and pushing never turn a switch into a failure.
         ExecStopPost = "-${finish}";
       };
@@ -440,32 +521,23 @@ in
       };
     };
 
+    environment.etc = stepsEtc // {
+      "${etcDir}/stage".source = stage;
+    };
+
     systemd.services.${units.system} = switchService {
       kind = "system";
       description = "Pull the dotfiles and switch to them";
-      # record before activating: a failed activation has already made the
-      # new system the profile, and often the running one.
-      steps = [
-        "${stage} pull ${pull}"
-        "${stage} build ${build}"
-        "${stage} record ${record}"
-        "+${stage} activate ${activate}"
-      ];
     };
 
     systemd.services.${units.test} = switchService {
       kind = "test";
       description = "Test the local NixOS configuration and switch every user's home";
-      steps = [
-        "${stage} build ${build}"
-        "+${stage} test ${testActivate}"
-      ];
     };
 
     systemd.services.${units.home} = switchService {
       kind = "home";
       description = "Pull the dotfiles and switch every user's home to them";
-      steps = [ "${stage} pull ${pull}" ];
     };
 
   };
