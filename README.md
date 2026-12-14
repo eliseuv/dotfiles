@@ -432,9 +432,11 @@ refuses other branches and aborts a conflicting rebase. After a successful
 system and Home Manager switch, the host attempts to push **all commits up
 to the switched revision, including WIP commits**, to `origin/master` along
 with the generation tag `<host>-<generation>`. The push is atomic and never
-forced. The service uses the primary user's existing SSH credentials and
-gives up after 30 seconds. A failed push leaves the switch successful and
-appears separately on the tile and host page. Check **View switch output**
+forced. The service pushes with the host's own deploy key (see
+[Deploy keys](#deploy-keys)), never the primary user's SSH agent, and gives
+up after 30 seconds. A failed push leaves the switch successful and appears
+separately on the tile and host page, with its kind (network, key refused,
+refs rejected, key missing) in the tooltip. Check **View switch output**
 for Git's error.
 
 Hosts also export the raw tag object to `/var/lib/dotfiles-switch/tags`.
@@ -451,6 +453,43 @@ output shows the latest 300 journal lines from the current boot, capped at
 needs the dashboard login. Remote output requires the updated remote-control
 command. Roll out host configuration changes before using the new remote
 features.
+
+### Deploy keys
+
+Post-switch pushes and **Push config** run unattended, so they use a GitHub
+deploy key unique to the host instead of anyone's SSH agent. The key is used
+only through `GIT_SSH_COMMAND` (`modules/nixos/services/_deploy-key.nix`):
+`-F /dev/null`, `IdentityAgent=none`, `IdentitiesOnly=yes`, batch mode and
+GitHub's pinned host key. The push goes to the pinned
+`git@github.com:eliseuv/dotfiles.git`. Interactive Git, anonymous HTTPS
+reads and the repository's `origin` are unchanged. Without
+`my.services.dotfilesSwitch.deployKey.enable`, pushes fail with "no deploy
+key configured" and never fall back to a personal key.
+
+A deploy key with write access can rewrite `master` for every host. Revoke
+one immediately if its host is compromised.
+
+**Provision** a host (once per host; `<host>` is its name):
+
+```sh
+dir=$(mktemp -d) && ssh-keygen -q -t ed25519 -N '' -C "dotfiles-deploy-<host>" -f "$dir/key"
+gh repo deploy-key add "$dir/key.pub" --repo eliseuv/dotfiles --allow-write --title "<host>"
+sops set secrets/hosts/<host>.yaml '["dotfiles"]["deploy-key"]' "$(jq -Rs . < "$dir/key")"
+shred -u "$dir/key" "$dir/key.pub" && rmdir "$dir"
+```
+
+Then set `my.services.dotfilesSwitch.deployKey.enable = true;` in the
+host's `default.nix` and switch it. A host with no `secrets/hosts/<host>.yaml`
+yet needs its recipient in `.sops.yaml` and `my.secrets.system.enable`.
+
+**Rotate** by repeating the commands (the new title must differ or the old
+key removed first), then switch; remove the old key with
+`gh repo deploy-key delete <id> --repo eliseuv/dotfiles` (`list` shows ids).
+**Revoke** by deleting the key on GitHub. The host's pushes then fail as
+"key refused" until it is replaced.
+
+**Retry** a failed push from the dashboard: **Push config** publishes
+master and the missing tags. No switch is needed.
 
 ### Giving a host a dashboard tile
 
