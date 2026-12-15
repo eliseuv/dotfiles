@@ -16,6 +16,7 @@ in
     ./services/drive.nix
     ./services/beszel.nix
     ./services/aven.nix
+    ./services/aven-widget.nix
   ];
 
   # Keep the MAC and the DHCP client-id from drifting (randomization,
