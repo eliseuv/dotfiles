@@ -1,4 +1,9 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   tmuxinator-cwd = pkgs.writeShellScript "tmuxinator-cwd" ''
     set -euo pipefail
@@ -85,6 +90,41 @@ let
       ${pkgs.tmux}/bin/tmux display-menu "''${menu_args[@]}"
     fi
   '';
+  # Prints the pid of the pane's foreground process group leader: the same
+  # process tmux reports as #{pane_current_command}, so a backgrounded ssh or
+  # a ProxyJump child is never mistaken for it.
+  paneForegroundPid = ''
+    pane_foreground_pid() {
+      local stat
+      stat=$(< "/proc/$1/stat") || return 1
+      # Fields after the parenthesised comm: state ppid pgrp session tty tpgid
+      read -r _ _ _ _ _ tpgid _ <<< "''${stat##*) }"
+      printf '%s\n' "$tpgid"
+    }
+  '';
+
+  # Split (or open a window) where the pane is: if its foreground process is
+  # ssh, the new pane reruns that exact ssh command line instead of starting
+  # a local shell.
+  tmuxSshAwareSplit = pkgs.writeShellScript "tmux-ssh-aware-split" ''
+    set -euo pipefail
+    ${paneForegroundPid}
+    tmux_command=$1 pane_id=$2 pane_pid=$3 pane_path=$4
+    shift 4
+
+    remote_argv=()
+    if foreground=$(pane_foreground_pid "$pane_pid") \
+      && mapfile -d "" -t argv < "/proc/$foreground/cmdline" 2>/dev/null \
+      && [ "''${#argv[@]}" -gt 1 ] && [ "$(basename -- "''${argv[0]}")" = ssh ]; then
+      remote_argv=("''${argv[@]}")
+    fi
+
+    exec ${lib.getExe pkgs.tmux} "$tmux_command" -t "$pane_id" -c "$pane_path" "$@" "''${remote_argv[@]}"
+  '';
+
+  sshAwareSplit =
+    tmuxCommand: flags:
+    "run-shell -b \"${tmuxSshAwareSplit} ${tmuxCommand} '#{pane_id}' '#{pane_pid}' #{q:pane_current_path} ${flags}\"";
 in
 {
 
@@ -175,10 +215,12 @@ in
       # Last window
       bind h last-window
 
-      # Open new windows and panes in cwd
+      # Open new windows and panes in cwd. Splits of a pane running ssh
+      # reconnect to the same host; new windows always start local, which
+      # keeps one way out of a remote pane.
       bind c new-window -c "#{pane_current_path}"
-      bind l split-window -h -c "#{pane_current_path}"
-      bind j split-window -v -c "#{pane_current_path}"
+      bind l ${sshAwareSplit "split-window" "-h"}
+      bind j ${sshAwareSplit "split-window" "-v"}
 
       # Launch tmuxinator config from cwd (or prompt if multiple)
       bind T run-shell -b "${tmuxinator-cwd} '#{pane_current_path}'"
