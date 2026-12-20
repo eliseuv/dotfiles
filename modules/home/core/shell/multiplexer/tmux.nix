@@ -122,6 +122,15 @@ let
     exec ${lib.getExe pkgs.tmux} "$tmux_command" -t "$pane_id" -c "$pane_path" "$@" "''${remote_argv[@]}"
   '';
 
+  # Effective uid of the pane's foreground process, for the root indicator.
+  tmuxPaneEuid = pkgs.writeShellScript "tmux-pane-euid" ''
+    ${paneForegroundPid}
+    foreground=$(pane_foreground_pid "$1") || exit 0
+    while read -r key _ euid _; do
+      [ "$key" = Uid: ] && printf '%s\n' "$euid" && break
+    done < "/proc/$foreground/status"
+  '';
+
   sshAwareSplit =
     tmuxCommand: flags:
     "run-shell -b \"${tmuxSshAwareSplit} ${tmuxCommand} '#{pane_id}' '#{pane_pid}' #{q:pane_current_path} ${flags}\"";
@@ -179,7 +188,13 @@ in
           set -g status-right-length 100
           set -g status-left-length 100
           set -g status-left ""
-          set -g status-right "#{E:@catppuccin_status_application}"
+          # State indicators: prefix pending, panes synchronized, session
+          # shared with another client, foreground process running as root
+          set -g status-right "#{?client_prefix,#[fg=#{@thm_peach}]⌨ ,}"
+          set -ag status-right "#{?pane_synchronized,#[fg=#{@thm_yellow}]⚏ ,}"
+          set -ag status-right "#{?session_many_attached,#[fg=#{@thm_teal}]⚇ ,}"
+          set -ag status-right "#{?#{==:#(${tmuxPaneEuid} #{pane_pid}),0},#[fg=#{@thm_red}#,bold]! ,}"
+          set -ag status-right "#[default]#{E:@catppuccin_status_application}"
           set -ag status-right "#{E:@catppuccin_status_session}"
           set -ag status-right "#{E:@catppuccin_status_uptime}"
         '';
