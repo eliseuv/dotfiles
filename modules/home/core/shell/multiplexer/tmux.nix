@@ -228,6 +228,13 @@ in
       bind -T copy-mode-vi H send -X start-of-line
       bind -T copy-mode-vi L send -X end-of-line
 
+      # Keep window numbers contiguous, name the outer terminal after the
+      # session, and flag background windows with output in the status bar
+      set -g renumber-windows on
+      set -g set-titles on
+      setw -g monitor-activity on
+      set -g visual-activity off
+
       # Cleaner panes separator
       set -g pane-border-lines simple
 
