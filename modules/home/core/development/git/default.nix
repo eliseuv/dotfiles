@@ -1,9 +1,16 @@
 # Forges and TUIs around git; git itself is configured in git.nix.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 {
 
-  # GitLab CLI
-  home.packages = [ pkgs.glab ];
+  home.packages = [
+    # GitLab CLI
+    pkgs.glab
+    # Clones third-party repos as <root>/<host>/<owner>/<repo>; `ghq list`
+    # scans that tree, so it is the index of what is cloned
+    pkgs.ghq
+  ];
+
+  programs.git.settings.ghq.root = "${config.home.homeDirectory}/Projects/third-party";
 
   programs = {
 
