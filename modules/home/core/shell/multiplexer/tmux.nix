@@ -221,6 +221,13 @@ in
       set -ga update-environment TERM
       set -ga update-environment TERM_PROGRAM
 
+      # Vim-style selection in copy mode (stock vi mode uses Space/Enter)
+      bind -T copy-mode-vi v send -X begin-selection
+      bind -T copy-mode-vi C-v send -X rectangle-toggle
+      bind -T copy-mode-vi y send -X copy-selection-and-cancel
+      bind -T copy-mode-vi H send -X start-of-line
+      bind -T copy-mode-vi L send -X end-of-line
+
       # Cleaner panes separator
       set -g pane-border-lines simple
 
