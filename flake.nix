@@ -86,7 +86,7 @@
     # URL can change underneath the lock hash. Bump the version here, then
     # run `nix flake update aven`.
     aven = {
-      url = "https://github.com/raine/aven/releases/download/v0.1.56/aven-nix.tar.gz";
+      url = "https://github.com/raine/aven/releases/download/v0.1.57/aven-nix.tar.gz";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
