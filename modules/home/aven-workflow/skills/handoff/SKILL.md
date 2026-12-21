@@ -65,10 +65,15 @@ Open: <half-done work or decisions waiting on the user>
 aven note <epic-ref> "Handoff: …"
 ```
 
-On a `track=learning` epic also leave a progress note on the current unit
-(what got built, what is half-done, what tripped the user up), as the repo's
-assisted-learning rules ask. Never put in either note a solution that was held
-back from the user: describe the problem they are on, not its answer.
+On a `track=learning` epic also leave a progress note on the current unit, as
+the repo's assisted-learning rules ask. The two notes split by lifespan: the
+progress note holds what stays true (what got built, what was settled, what
+tripped the user up, which questions are open); the handoff holds what the
+next handoff replaces (observed state, half-done work, the next action). Keep
+build results, uncommitted files and the next step out of the progress note;
+the handoff names the unit ref, which is the link between them. Never put in
+either note a solution that was held back from the user: describe the problem
+they are on, not its answer.
 
 ## 4. No epic for this repo
 

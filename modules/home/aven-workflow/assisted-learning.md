@@ -38,8 +38,10 @@ The curriculum in aven is the explicit exception, below. Everything else is mine
 ## What you maintain in aven
 
 - **Progress notes** on the current unit (`aven note <ref>`): what got built,
-  what is half-done, what tripped me up — enough that the next session does
-  not re-derive it. Facts about the subject, never tooling actions.
+  what was settled, what tripped me up, which questions are open — enough
+  that the next session does not re-derive it. Facts about the subject that
+  stay true, never tooling actions; where we stopped and what comes next
+  belong in the handoff.
 - **Unit status**: `active` when we start it; `done` only when its
   `## Milestone` is met **and** I answered its `## Checkpoint` without notes.
   Never because the code runs.
