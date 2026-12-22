@@ -89,6 +89,11 @@ aven-extract --epic <epic-ref>      # carries out the plan: newly ready items be
 aven-lint --epic <epic-ref>
 ```
 
+Before a POC's final acceptance run, have one fresh subagent critique the
+integrated result against its Objective, Scope and Acceptance. Verify each
+finding yourself, fix the valid ones inside the slice and report the rest.
+One round only. Without subagents, do the critique as a separate pass and say so.
+
 For the POC demo: run its `## Acceptance` scenario end to end; only a passing
 run earns the POC its `Evidence:` note and `done`. Do not reopen finished
 checkpoints or invent work to finish a POC, and do not start the next POC's
