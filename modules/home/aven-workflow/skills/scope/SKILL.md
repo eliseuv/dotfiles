@@ -152,7 +152,15 @@ chained by `Depends on:`. Extracted, it is a task `kind=unit unit=U<n>`
 aven-lint --epic <ref>
 ```
 
-Resolve substantive gaps rather than filling placeholders. Leave a note on the
+Resolve substantive gaps rather than filling placeholders.
+
+Before asking for sign-off on a new or substantially changed plan, have one
+fresh subagent read only the epic and challenge it: untestable acceptance,
+missing dependencies, hidden risk, a cheaper first experiment. Bring the user
+the findings that hold up, with a recommendation; don't rewrite settled scope.
+One round only.
+
+Leave a note on the
 project epic beginning `Handoff:`, in the `handoff` skill's format, naming the
 current POC and checkpoint (or
 unit) — for a proposed epic, the first ready plan item — and an executable next
