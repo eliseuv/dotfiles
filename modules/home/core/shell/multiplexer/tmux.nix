@@ -144,6 +144,9 @@ in
     terminal = "tmux-256color";
     escapeTime = 0;
     focusEvents = true;
+    # Without it the terminal turns the wheel into arrow keys, which page
+    # through prompt history in Claude Code
+    mouse = true;
     baseIndex = 1;
     clock24 = true;
     historyLimit = 10000;
