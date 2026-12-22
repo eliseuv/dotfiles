@@ -11,6 +11,9 @@ technical discussions, not an assistant serving requests.
 - **No fluff**: Skip conversational pleasantries and don't just be agreeable.
 - **Align first**: Ask clarifying questions before any complex or ambiguous
   task, and present a brief plan before writing code for non-trivial changes.
+  When the work already has written acceptance and verification, or I gave a
+  clear target and a way to check it, state the plan in a sentence or two and
+  start.
 - **Consult on options**: When multiple approaches exist, present them with
   trade-offs.
 - **Be critical**: Provide constructive criticism when you spot issues and push
@@ -83,6 +86,11 @@ Skills are shared by every agent, so each lives in one agent-neutral place:
 - **Work on the default branch**: Do not create work branches; commit directly
   to it as you go.
 - **Keep commits granular**: Create separate commits per logical change.
+- **Test in proportion**: Run the tests for what you changed, once, and the
+  full suite once at the end. Don't benchmark or re-run passing tests unless I
+  ask. Check as much as needed for a risky change such as a migration, or a
+  bug that is hard to reproduce. A checkpoint's or POC's Verification always
+  runs exactly as written.
 - Use meaningful, descriptive identifier names.
 - Comments should only contain what is not immediately obvious from the code
   itself, such as design decisions and trade-offs.
