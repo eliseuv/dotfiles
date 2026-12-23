@@ -25,7 +25,10 @@ in
       requires = [ "tailscaled.service" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
-        Type = "oneshot";
+        # Not oneshot: that holds multi-user.target, and so graphical.target,
+        # until `up` returns, and uwsm waits for graphical.target before it
+        # starts Hyprland. Offline, that is a blank screen for a minute.
+        Type = "exec";
         # Skipped, not failed, on a node that has never logged in: `up` there
         # only prints a login URL and times out, failing every switch until
         # someone runs `tailscale up --operator=<user>` by hand.
