@@ -148,6 +148,10 @@ in
       source = ./agent-usage;
       recursive = true;
     };
+    xdg.configFile."waybar/wifi" = {
+      source = ./wifi;
+      recursive = true;
+    };
     xdg.configFile."waybar/flake-updates" = {
       source = ./flake-updates;
       recursive = true;

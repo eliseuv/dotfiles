@@ -1,0 +1,57 @@
+(defvar wifi_data "{\"available\":false,\"enabled\":false,\"current\":{\"ssid\":\"\",\"signal\":0,\"secured\":false},\"nearby\":[],\"error\":\"\"}")
+(defvar busy "")
+(defvar action_error "")
+
+(defwindow wifi [output ?offset]
+  :monitor output
+  :geometry (geometry :anchor "top right" :x {offset ?: "12px"} :y "8px" :width "360px")
+  :stacking "overlay"
+  :exclusive false
+  :focusable "ondemand"
+  (box :class "wifi-panel" :orientation "v" :space-evenly false :spacing 12
+    (box :space-evenly false :spacing 8
+      (label :class "title" :hexpand true :xalign 0 :text "Wi-Fi")
+      (button :onclick "'${EWW_CONFIG_DIR}/panel.sh' close" "Close"))
+    (box :class "radio-card" :space-evenly false :spacing 10
+      (label :class "radio-icon" :text {wifi_data.enabled ? "󰖩" : "󰖪"})
+      (box :orientation "v" :space-evenly false :hexpand true
+        (label :class "network-name" :xalign 0 :text {wifi_data.available ? (wifi_data.enabled ? "Wi-Fi enabled" : "Wi-Fi disabled") : "No Wi-Fi adapter"})
+        (label :class "detail" :xalign 0 :text {wifi_data.current.ssid != "" ? "Connected" : "Disconnected"}))
+      (button :class {wifi_data.enabled ? "radio-on" : "radio-off"}
+              :active {wifi_data.available && busy == ""}
+              :timeout "35s"
+              :onclick "'${EWW_CONFIG_DIR}/panel.sh' ${wifi_data.enabled ? 'radio-off' : 'radio-on'}"
+              {wifi_data.enabled ? "On" : "Off"}))
+    (box :class "connected-card" :orientation "v" :space-evenly false :spacing 8
+         :visible {wifi_data.enabled && wifi_data.current.ssid != ""}
+      (label :class "connected-label" :xalign 0 :text "󰄬  Connected network")
+      (box :space-evenly false :spacing 10
+        (network-info :network {wifi_data.current})
+        (button :active {busy == ""} :timeout "35s"
+                :onclick "'${EWW_CONFIG_DIR}/panel.sh' disconnect" "Disconnect")))
+    (box :space-evenly false :spacing 8 :visible {wifi_data.available && wifi_data.enabled}
+      (label :class "section-title" :hexpand true :xalign 0 :text "Nearby networks")
+      (button :active {busy == ""} :timeout "35s"
+              :onclick "'${EWW_CONFIG_DIR}/panel.sh' rescan" "󰑐  Rescan"))
+    (scroll :height 254 :vscroll true :hscroll false
+            :visible {wifi_data.enabled && arraylength(wifi_data.nearby) > 0}
+      (box :orientation "v" :space-evenly false :spacing 5
+        (for network in {wifi_data.nearby}
+          (button :class "network-row" :active {busy == ""} :timeout "120s"
+                  :onclick "'${EWW_CONFIG_DIR}/panel.sh' connect ${network.token}"
+            (box :space-evenly false :spacing 8
+              (network-info :network network)
+              (label :class "detail" :text "Connect  ›"))))))
+    (label :class "detail" :xalign 0 :visible {wifi_data.enabled && arraylength(wifi_data.nearby) == 0}
+           :text "No nearby networks. Try rescanning.")
+    (label :class "status" :xalign 0 :visible {busy != ""} :text busy)
+    (label :class "error" :xalign 0 :wrap true :visible {action_error != "" || wifi_data.error != ""}
+           :text {action_error != "" ? action_error : wifi_data.error})))
+
+(defwidget network-info [network]
+  (box :space-evenly false :spacing 10 :hexpand true
+    (label :class "signal-icon"
+           :text {network.signal >= 80 ? "󰤨" : network.signal >= 60 ? "󰤥" : network.signal >= 40 ? "󰤢" : network.signal >= 20 ? "󰤟" : "󰤯"})
+    (box :orientation "v" :space-evenly false :hexpand true :spacing 3
+      (label :class "network-name" :xalign 0 :limit-width 23 :tooltip {network.ssid} :text {network.ssid})
+      (label :class "detail" :xalign 0 :text "${network.signal}% · ${network.secured ? '󰌾 Secured' : '󰌿 Open'}"))))

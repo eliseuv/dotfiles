@@ -19,6 +19,7 @@ This repository contains my personal NixOS and Home Manager configuration, manag
 - **Web Terminal**: `ttyd` for browser-based terminal access on headless nodes
 - **Secrets**: [sops-nix](https://github.com/Mic92/sops-nix)
 - **Editor**: Neovim
+- **Wi-Fi**: click the Waybar network widget to toggle Wi-Fi, scan, connect, or disconnect; new secured networks prompt for a password
 - **Agent usage**: click the Waybar widget for Claude and Codex usage, reset times, and refresh
 - **Agent instructions**: the shared working agreement deploys to Claude and Codex for `evf` only
 - **Flake updates**: click the Waybar update widget to review pending inputs, check now, or open the upgrade terminal

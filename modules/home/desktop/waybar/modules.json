@@ -189,8 +189,8 @@
         "tooltip-format-disconnected": "Disconnected",
         "max-length": 50,
         "interval": 10,
-        "on-click": "~/.config/rofi/bin/networkmenu",
-        "on-click-right": "killall rofi",
+        "on-click": "~/.config/waybar/wifi/panel.sh toggle",
+        "on-click-right": "~/.config/waybar/wifi/panel.sh close",
     },
     "bluetooth": {
         "format": "",

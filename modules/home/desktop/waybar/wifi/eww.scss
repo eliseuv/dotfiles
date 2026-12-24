@@ -1,0 +1,58 @@
+$bg: #1e1d2f;
+$accent: #bd93f9;
+$text: #cdd6f4;
+$muted: #a6adc8;
+$green: #a6e3a1;
+
+window {
+  background: transparent;
+  font-family: "Ubuntu Nerd Font";
+  font-size: 13px;
+}
+
+.wifi-panel {
+  background: $bg;
+  color: $text;
+  border: 1px solid #5e497c;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.title { color: $accent; font-size: 16px; font-weight: bold; }
+.section-title, .network-name { font-weight: bold; }
+.detail { color: $muted; font-size: 12px; }
+.status { color: $accent; }
+.error { color: #f38ba8; }
+.connected-label { color: $green; font-weight: bold; }
+.radio-icon, .signal-icon { color: $accent; font-size: 22px; }
+.connected-card .signal-icon { color: $green; }
+
+.radio-card, .connected-card {
+  background: #28263b;
+  border-radius: 7px;
+  padding: 10px;
+}
+
+.connected-card { border: 1px solid #40594d; }
+
+button {
+  background: #36324d;
+  color: $text;
+  border: 0;
+  border-radius: 5px;
+  padding: 5px 9px;
+
+  &:hover { background: #5e497c; }
+  &:disabled { color: $muted; }
+  &.radio-on { background: $accent; color: $bg; font-weight: bold; }
+  &.radio-on:hover { background: #d1b4ff; }
+  &.radio-off { color: $muted; }
+  &.network-row { background: #28263b; padding: 9px; }
+  &.network-row:hover { background: #403952; }
+}
+
+scrollbar slider {
+  background: #5e497c;
+  border-radius: 5px;
+  min-width: 5px;
+}
