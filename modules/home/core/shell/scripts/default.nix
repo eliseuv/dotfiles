@@ -4,6 +4,10 @@
   lib,
   ...
 }:
+let
+  topicFile =
+    if config.my.secrets.user.enable then config.sops.secrets."ntfy/topic".path else null;
+in
 {
 
   # Nix scripts
@@ -19,11 +23,13 @@
     (import ./_ntfy.nix {
       inherit pkgs;
       inherit lib;
+      inherit topicFile;
     })
     # ntfy-done
     (import ./_ntfy-done.nix {
       inherit pkgs;
       inherit lib;
+      inherit topicFile;
     })
     # schedule-claude
     (import ./_schedule-claude.nix {

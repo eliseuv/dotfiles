@@ -1,5 +1,10 @@
-{ pkgs, lib }:
+{
+  pkgs,
+  lib,
+  topicFile,
+}:
 pkgs.writeShellScriptBin "ntfy-done" ''
+  ${import ./_ntfy-topic.nix { inherit lib topicFile; }}
   PID="$1"
   COMM=$(</proc/"$PID"/comm)
 
@@ -8,7 +13,7 @@ pkgs.writeShellScriptBin "ntfy-done" ''
   done
 
   ${lib.getExe pkgs.curl} \
-  -H "Title: $(whoami)@$(hostname)" \
+  -H "Title: $(whoami)@$HOSTNAME" \
   -H "Tags: checkered_flag" \
   -d "Finished: $COMM" \
   ntfy.sh/"$NTFY_TOPIC";
