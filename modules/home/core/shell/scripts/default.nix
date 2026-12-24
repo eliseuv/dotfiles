@@ -7,6 +7,11 @@
 let
   topicFile =
     if config.my.secrets.user.enable then config.sops.secrets."ntfy/topic".path else null;
+  ntfy = import ./_ntfy.nix {
+    inherit pkgs;
+    inherit lib;
+    inherit topicFile;
+  };
 in
 {
 
@@ -20,11 +25,7 @@ in
       inherit lib;
     })
     # ntfy
-    (import ./_ntfy.nix {
-      inherit pkgs;
-      inherit lib;
-      inherit topicFile;
-    })
+    ntfy
     # ntfy-done
     (import ./_ntfy-done.nix {
       inherit pkgs;
@@ -54,7 +55,18 @@ in
       inherit lib;
       inherit (config.my) wakeOnLan;
     })
-  ];
+  ]
+  # ntfy-watch. Without the topic it would only fail once nobody is watching.
+  ++ lib.optional config.my.secrets.user.enable (
+    import ./_ntfy-watch.nix {
+      inherit pkgs;
+      inherit ntfy;
+    }
+  );
+
+  my.home.agentSkills = lib.mkIf config.my.secrets.user.enable {
+    ntfy-watch = ./skills/ntfy-watch;
+  };
 
   home.shellAliases = {
     # ripgrep + fzf
