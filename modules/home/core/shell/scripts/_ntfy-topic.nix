@@ -1,5 +1,5 @@
 # Shell snippet shared by ntfy and ntfy-done. NTFY_TOPIC is only exported by
-# interactive zsh, so services and scripts fall back to the secret itself.
+# zsh and nushell, so services fall back to the secret itself.
 { lib, topicFile }:
 ''
   ${lib.optionalString (topicFile != null) ''

@@ -28,6 +28,13 @@
       save = 1000000;
       size = 1000000;
     };
+    # In .zshenv, for the shells that never read .zshrc: ssh commands, scripts,
+    # coding agents
+    envExtra = lib.mkIf config.my.secrets.user.enable ''
+      if [[ -z $NTFY_TOPIC && -r ${config.sops.secrets."ntfy/topic".path} ]]; then
+        export NTFY_TOPIC=$(<${config.sops.secrets."ntfy/topic".path})
+      fi
+    '';
     initContent = lib.mkMerge [
 
       # Ahead of the rest, so a shell zsh hands over to inherits them
@@ -38,7 +45,6 @@
           export GEMINI_API_KEY=$(<${config.sops.secrets."gemini/api-key".path})
           export OPENWEATHER_API_KEY=$(<${config.sops.secrets."openweather/api-key".path})
           export QUANDL_API_KEY=$(<${config.sops.secrets."quandl/api-key".path})
-          export NTFY_TOPIC=$(<${config.sops.secrets."ntfy/topic".path})
         ''
       ))
 

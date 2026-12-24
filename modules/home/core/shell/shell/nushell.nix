@@ -105,6 +105,13 @@ in
           use ${pkgs.nu_scripts}/share/nu_scripts/aliases/git/git-aliases.nu *
         '')
 
+        # As in zsh.nix, for nu not started from zsh
+        (lib.mkIf config.my.secrets.user.enable ''
+          if ($env.NTFY_TOPIC? | is-empty) and ("${config.sops.secrets."ntfy/topic".path}" | path exists) {
+            $env.NTFY_TOPIC = (open --raw "${config.sops.secrets."ntfy/topic".path}" | str trim)
+          }
+        '')
+
         (lib.concatStrings (lib.attrValues nuCommands))
 
         ''
