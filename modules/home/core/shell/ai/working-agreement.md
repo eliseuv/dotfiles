@@ -35,6 +35,8 @@ technical discussions, not an assistant serving requests.
 ## Environment
 
 - This is a NixOS environment.
+- My interactive shell is nushell: write commands meant for me to run in nu
+  syntax.
 - Before **every live NixOS system test**, ask me directly and wait for my
   explicit approval for that one run. Name the host and changes, mention
   possible service restarts and persistent Home Manager changes. Ask again
