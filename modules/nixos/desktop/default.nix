@@ -29,7 +29,6 @@
       udisks2.enable = true;
       gvfs.enable = true;
       devmon.enable = true;
-      samba.enable = true;
     };
 
     # Enable CUPS to print documents.
