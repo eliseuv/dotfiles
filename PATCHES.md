@@ -107,6 +107,17 @@ Removes nh's nushell completion script, leaving nh completion to carapace. The s
 - **Status** (2026-11-27): climax #55 and #56 open. The locked nh 4.5.0 still ships an nh.nu using `spans`. nh 4.5.1 (nixpkgs #594269, not in the lock yet) still locks caress 0.3.0.
 - **Active on**: GLaDOS, chell, rattmann, tardis, wheatley
 
+## television-man-page-path
+
+Finds television's man page wherever the build left it. Its build.rs writes it a fixed number of directories above OUT_DIR, which is one level deeper with cargo 1.100, so the fixed path in nixpkgs' postInstall does not exist and the package fails to install.
+
+- **Module**: [`modules/home/patches/television-man-page-path.nix`](modules/home/patches/television-man-page-path.nix)
+- **Upstream**: none known
+- **Remove when**: `nix build nixpkgs#television` succeeds with the locked nixpkgs.
+- **Added**: 2026-12-25
+- **Status** (2026-12-25): Locked nixpkgs has television 0.15.9 and cargo 1.100.1; its build stops in installPhase at a missing assets/tv.1. nixpkgs master has the same path.
+- **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
+
 ## zotero-firefox-esr
 
 Zotero is left out of home.packages. Zotero 10 runs on Firefox ESR 140, which nixpkgs dropped; the fix that landed builds it against a prebuilt Firefox 140 ESR that is marked insecure, so it doesn't evaluate without permitting that package. Don't GC the old zotero store path meanwhile, so its profile compatibility stays around.
