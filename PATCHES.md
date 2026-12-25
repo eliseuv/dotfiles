@@ -61,6 +61,18 @@ Delays hyprpaper.service until Hyprland answers IPC. Started as soon as WAYLAND_
 - **Status** (2026-11-27): No upstream report known. Not re-tested without the wait since it was added. The lock has hyprpaper 0.8.5, whose release notes list no startup or rendering fix.
 - **Active on**: evf@GLaDOS, evf@chell, evf@tardis
 
+## iosevka-npm-unknown-flag
+
+Installs iosevka-bin in place of iosevka, which fails to build: nixpkgs passes `--targets` to `npm run build` before the `--`, and the npm of nodejs_latest (27) rejects flags it does not know.
+
+- **Module**: [`modules/home/patches/iosevka-npm-unknown-flag.nix`](modules/home/patches/iosevka-npm-unknown-flag.nix)
+- **Also changes**: [`modules/home/desktop/rofi/default.nix`](modules/home/desktop/rofi/default.nix)
+- **Upstream**: https://github.com/NixOS/nixpkgs/issues/607212, https://github.com/NixOS/nixpkgs/pull/607305
+- **Remove when**: NixOS/nixpkgs#607305 (or another fix of iosevka's buildPhase) is in the locked nixpkgs and `nix build nixpkgs#iosevka` succeeds.
+- **Added**: 2026-12-25
+- **Status** (2026-12-25): Locked nixpkgs has iosevka 34.9.2; its build stops in buildPhase with "Unknown cli flag: --targets". The issue and the PR are open. iosevka-bin is 34.9.0.
+- **Active on**: evf@GLaDOS, evf@chell, evf@tardis
+
 ## julia-symbolserver-1-13
 
 Pins Julia to 1.12 (julia_112-bin) instead of julia-bin (1.13), with doInstallCheck disabled: 1.12 is not in the binary cache and its installCheckPhase runs Julia's full test suite (30+ minutes). SymbolServer 8.0.1, the latest release, which the language server in the nvim-lspconfig environment depends on, fails to precompile on 1.13 (KeyError: key :_apply not found at symbols.jl:553: Core._apply no longer exists and the push is unguarded). That made julia-env-update fail on every run through Pkg.precompile(strict=true).

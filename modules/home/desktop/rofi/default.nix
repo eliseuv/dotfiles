@@ -10,7 +10,7 @@
 
     home.packages = with pkgs; [
       # Fonts
-      iosevka
+      # PATCH(iosevka-npm-unknown-flag): iosevka comes from the patch, prebuilt
       nerd-fonts.iosevka
     ];
 
