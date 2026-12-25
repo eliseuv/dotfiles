@@ -54,7 +54,7 @@
       };
 
       ttyd = {
-        enable = lib.mkEnableOption "the ttyd web terminal (zellij as the primary user); it has no login of its own, so it belongs behind the homelab dashboard's nginx";
+        enable = lib.mkEnableOption "the ttyd web terminal (the primary user's `mux-attach` session); it has no login of its own, so it belongs behind the homelab dashboard's nginx";
         port = lib.mkOption {
           type = lib.types.port;
           default = 3000;
