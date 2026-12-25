@@ -29,7 +29,7 @@
     programs.go = {
       enable = true;
       env = {
-        GOPATH = ".go";
+        GOPATH = "${config.home.homeDirectory}/.go";
       };
       telemetry.mode = "off";
     };
