@@ -9,10 +9,10 @@
 #     (see the tmux-mode "r" binding below) rather than a timed repeat window.
 #   - terminal-overrides ",*:RGB" (Neovim color fix): no equivalent knob;
 #     Zellij's own terminal handling doesn't need one.
-#   - tmux-fingers (URL/hash/path picker) and tmux-floax's specific
-#     90%/90% floating-pane sizing: no bundled Zellij plugin/setting
-#     equivalent (native floating panes, bound to "k" below, replace floax's
-#     core function but not its sizing or cross-tab scratchpad).
+#   - tmux-fingers (URL/hash/path picker): no bundled Zellij plugin
+#     equivalent.
+#   - tmux-floax's cross-tab scratchpad: each tab has its own floating pane
+#     instead (bound to "k" below, at floax's 90% size).
 #   - tmuxinator-cwd / smug (session-template launchers): no Zellij
 #     equivalent. Zellij's own bundled session-manager plugin (reachable via
 #     "w" then "s" below) and its native layouts cover similar ground.
@@ -23,6 +23,15 @@
   ...
 }:
 let
+  palette = (lib.importJSON ./_catppuccin-palette.json).${config.my.theme.flavor};
+
+  prefix = "Alt Space";
+  # What the terminal sends for the prefix: Escape, Space
+  sendPrefix = action "Write" [
+    27
+    32
+  ];
+
   # Typed builders for Zellij's KDL keybind nodes (see home-manager's toKDL:
   # _args are positional arguments, _props are key=value properties and
   # _children keeps node order, which also allows repeated node names).
@@ -42,18 +51,30 @@ let
   # Most Tmux-mode binds run one action and drop back to Normal mode.
   bindThenNormal = keys: actions: bind keys (actions ++ [ (switchTo "Normal") ]);
 
+  # Ctrl-h/j/k/l move between panes, or between Neovim's splits when it is the
+  # focused program (Neovim moves on to the next pane from its outermost split,
+  # see term.lua in its config). The path is stable for the same reason as
+  # zjstatus's below. The first use in a home opens a pane asking for the
+  # plugin's permissions: focus it (prefix and an arrow) and press "y".
+  navigate = direction: {
+    MessagePlugin = {
+      _args = [ "file:${config.xdg.configHome}/zellij/plugins/vim-zellij-navigator.wasm" ];
+      name = "move_focus";
+      payload = direction;
+    };
+  };
+
   navigationBinds = [
-    (bind [ "Ctrl h" ] [ (moveFocus "Left") ])
-    (bind [ "Ctrl j" ] [ (moveFocus "Down") ])
-    (bind [ "Ctrl k" ] [ (moveFocus "Up") ])
-    (bind [ "Ctrl l" ] [ (moveFocus "Right") ])
+    (bind [ "Ctrl h" ] [ (navigate "left") ])
+    (bind [ "Ctrl j" ] [ (navigate "down") ])
+    (bind [ "Ctrl k" ] [ (navigate "up") ])
+    (bind [ "Ctrl l" ] [ (navigate "right") ])
     (bind [ "Ctrl Shift h" ] [ (bare "GoToPreviousTab") ])
     (bind [ "Ctrl Shift l" ] [ (bare "GoToNextTab") ])
-    (bind [ "Ctrl a" ] [ (action "Write" [ 96 ]) ])
   ];
 
   # zjstatus (github.com/dj95/zjstatus) replaces zellij:tab-bar so tabs,
-  # mode and session/host/time info render in one Catppuccin Mocha bar.
+  # mode and session/host/time info render in one bar in the theme's colors.
   # First launch after this changes: approve the pane's RunCommands
   # permission prompt (press "y") so the hostname widget can run.
   statusBar = {
@@ -68,20 +89,7 @@ let
         # break once a rebuild + GC removes the old store path.
         _props.location = "file:${config.xdg.configHome}/zellij/plugins/zjstatus.wasm";
 
-        color_base = "#1e1e2e";
-        color_mantle = "#181825";
-        color_text = "#cdd6f4";
-        color_overlay0 = "#6c7086";
-        color_overlay2 = "#9399b2";
-        color_lavender = "#b4befe";
-        color_blue = "#89b4fa";
-        color_peach = "#fab387";
-        color_yellow = "#f9e2af";
-        color_green = "#a6e3a1";
-        color_teal = "#94e2d5";
-        color_maroon = "#eba0ac";
-        color_red = "#f38ba8";
-
+        color_accent = palette.${config.my.theme.accent};
         format_left = "{mode} #[fg=$lavender,bg=$mantle,bold]{session} ";
         format_center = "{tabs}";
         format_right = "{command_hostname}{datetime}";
@@ -100,7 +108,7 @@ let
         mode_default_to_mode = "normal";
 
         tab_normal = "#[fg=$overlay0,bg=$mantle] {index} {name} ";
-        tab_active = "#[fg=$base,bg=$lavender,bold] {index} {name} ";
+        tab_active = "#[fg=$base,bg=$accent,bold] {index} {name} ";
         tab_separator = "#[fg=$overlay0,bg=$mantle]│";
 
         command_hostname_command = "hostname";
@@ -111,7 +119,8 @@ let
         datetime = "#[fg=$text,bg=$mantle,bold] {format} ";
         datetime_format = "%Y-%m-%d %H:%M";
         datetime_timezone = "America/Sao_Paulo";
-      };
+      }
+      // lib.mapAttrs' (name: lib.nameValuePair "color_${name}") palette;
     };
   };
 
@@ -132,7 +141,10 @@ let
 in
 {
 
-  xdg.configFile."zellij/plugins/zjstatus.wasm".source = pkgs.zellijPlugins.zjstatus;
+  xdg.configFile = {
+    "zellij/plugins/zjstatus.wasm".source = pkgs.zellijPlugins.zjstatus;
+    "zellij/plugins/vim-zellij-navigator.wasm".source = pkgs.zellijPlugins.vim-zellij-navigator;
+  };
 
   programs.zellij = {
     enable = true;
@@ -167,7 +179,7 @@ in
 
     # Only Normal mode clears Zellij's defaults outright, so ordinary
     # shell/editor keys pass through everywhere else Zellij isn't reachable
-    # via the backtick prefix. Other modes layer overrides on top of Zellij's
+    # via the prefix. Other modes layer overrides on top of Zellij's
     # own (already tmux-flavored) defaults instead of reimplementing them.
     # NewTab/NewPane inherit the focused pane's cwd; tabs are numbered from 1.
     settings.keybinds._children = [
@@ -179,11 +191,11 @@ in
       {
         normal = {
           _props.clear-defaults = true;
-          _children = [ (bind [ "`" ] [ (switchTo "Tmux") ]) ] ++ navigationBinds;
+          _children = [ (bind [ prefix ] [ (switchTo "Tmux") ]) ] ++ navigationBinds;
         };
       }
 
-      # From any other reachable mode, backtick jumps straight into
+      # From any other reachable mode, the prefix jumps straight into
       # Tmux mode too (Normal already handles its own case above).
       {
         shared_except = {
@@ -194,13 +206,12 @@ in
           ];
           _children = [
             (unbind "Ctrl b")
-            (bind [ "`" ] [ (switchTo "Tmux") ])
+            (bind [ prefix ] [ (switchTo "Tmux") ])
           ];
         };
       }
 
-      # Unprefixed vi-style pane navigation (vim-tmux-navigator-style,
-      # at the Zellij level rather than left to Neovim).
+      # Unprefixed vi-style pane navigation, shared with Neovim.
       {
         shared_except = {
           _args = [
@@ -231,16 +242,8 @@ in
             ]
             [ (switchTo "Normal") ]
           )
-          (bind
-            [
-              "`"
-              "Ctrl a"
-            ]
-            [
-              (action "Write" [ 96 ])
-              (switchTo "Normal")
-            ]
-          )
+          (unbind "Ctrl b")
+          (bindThenNormal [ prefix ] [ sendPrefix ])
           (bindThenNormal [ "c" ] [ (bare "NewTab") ])
           (bindThenNormal [ "h" ] [ (bare "ToggleTab") ])
           (bindThenNormal [ "b" ] [ (bare "GoToPreviousTab") ])
@@ -452,13 +455,10 @@ in
     ];
   };
 
-  # Native floating panes replace floax, but do not reproduce its sizing or
-  # cross-tab scratchpad. zjstatus (in the tmux layout above) replaces
+  # zjstatus (in the tmux layout above) replaces
   # zellij:tab-bar and covers what the built-in bar lacked (hostname/time).
   # Fingers (U/H/E and Alt-h/j/k/l/o) and tmuxinator (T) still need separate
-  # Zellij integrations. Ctrl-h/j/k/l now does pane navigation at the Zellij
-  # level (see extraConfig above), so Neovim's vim-tmux-navigator should defer
-  # to it rather than also claiming those keys.
+  # Zellij integrations.
   # Scroll mode supports vi motion/search; select text with the mouse to copy.
   home.shellAliases = {
     zj = "zellij attach --create";
