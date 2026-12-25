@@ -47,6 +47,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   hostSpecs,
   ...
@@ -527,6 +528,13 @@ in
         HEAD off;
       }
     '';
+
+    # The LAN refusals below answer before auth_basic on purpose: a LAN client
+    # should get the reason, not a login prompt. gixy can't tell them from a
+    # `return` that leaks what the login guards, so nothing checks for that.
+    services.nginx.checkConfig.skips = options.services.nginx.checkConfig.skips.default ++ [
+      "return_bypasses_allow_deny"
+    ];
 
     services.nginx.virtualHosts.dashboard.locations = {
       "/api/svc/" = {
