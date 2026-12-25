@@ -33,7 +33,6 @@
     # Compilers
     clang
     gcc
-    gfortran
 
   ];
 

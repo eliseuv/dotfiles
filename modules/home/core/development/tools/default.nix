@@ -32,9 +32,6 @@ in
       # Profiler
       cargo-flamegraph
 
-      # Formatter
-      prettierd
-
       # HTTP API client
       posting
 
@@ -44,13 +41,6 @@ in
     ];
 
   programs = {
-
-    # JavaScript
-    npm.enable = development;
-    bun = {
-      enable = development;
-      enableGitIntegration = true;
-    };
 
     # JSON
     jq.enable = true;
@@ -66,7 +56,5 @@ in
     lazysql.enable = true;
 
   };
-
-  home.sessionPath = lib.optional development "$HOME/.bun/bin";
 
 }

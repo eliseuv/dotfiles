@@ -23,9 +23,6 @@ in
     # lazy.nvim sync script
     lazy-sync
 
-    # NodeJS required for Copilot
-    nodejs
-
     # LiSt Open Files
     lsof
 

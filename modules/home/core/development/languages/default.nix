@@ -1,5 +1,7 @@
-# Languages that need no more than a package or two; the rest have a module
-# each.
+# The core languages the system provides: Nix, shell, Markdown, Rust, C/C++,
+# Haskell, Python and Julia. Those needing no more than a package or two are
+# here, the rest have a module each. Any other language comes from its
+# project's flake (templates in ~/Projects/templates).
 {
   config,
   lib,
@@ -12,36 +14,14 @@
 
     home.packages = with pkgs; [
 
-      # Lean: elan selects the toolchain per project from lean-toolchain
-      elan
-
       # Shell formatter and linter
       shfmt
       shellcheck
 
-    ];
+      # JSON language server (HTML, CSS and ESLint ones come along)
+      vscode-langservers-extracted
 
-    # OCaml toolchain (ocamlformat, dune, utop, ocp-indent, merlin) is
-    # per-switch via `opam install`, not nixpkgs, so it tracks whatever
-    # compiler each project uses.
-    programs.opam = {
-      enable = true;
-      enableZshIntegration = true;
-    };
-    # opam has no nushell output. Every line reads `NAME='value'; export NAME;`
-    programs.nushell.extraConfig = ''
-      if ("~/.opam" | path expand | path exists) {
-        let opam_env = (
-          ^${lib.getExe' config.programs.opam.package "opam"} env --shell=bash
-          | complete
-          | get stdout
-          | parse --regex "(?m)^(?<name>\\w+)='(?<value>.*)'; export"
-          | reduce --fold {} {|row, env_record| $env_record | insert $row.name $row.value }
-        )
-        load-env ($opam_env | reject --optional PATH)
-        if "PATH" in $opam_env { $env.PATH = ($opam_env.PATH | split row (char esep)) }
-      }
-    '';
+    ];
 
   };
 

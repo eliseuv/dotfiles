@@ -13,14 +13,11 @@ in
   disabledModules = [
     ../../modules/home/core/development/languages/c.nix
     ../../modules/home/core/development/languages/default.nix
-    ../../modules/home/core/development/languages/go.nix
     ../../modules/home/core/development/languages/haskell.nix
     ../../modules/home/core/development/languages/julia.nix
     ../../modules/home/core/development/languages/nix.nix
     ../../modules/home/core/development/languages/python.nix
     ../../modules/home/core/development/languages/rust-tools.nix
-    ../../modules/home/core/development/languages/web.nix
-    ../../modules/home/core/development/languages/zig.nix
     ../../modules/home/core/development/tools/default.nix
     ../../modules/home/core/development/git/default.nix
     ../../modules/home/core/editor/helix.nix
@@ -80,6 +77,13 @@ in
     # Fortran compiler and language server; uv manages Python per project.
     gfortran
     fortls
+
+    # Typst with its language server, formatters and package manager
+    typst
+    tinymist
+    typstyle
+    prettypst
+    utpm
 
     chatgpt
     bitwarden-desktop
