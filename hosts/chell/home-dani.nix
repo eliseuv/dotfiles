@@ -36,7 +36,10 @@ in
   # Rust (including pkg-config) remains supplied by the shared Rust module.
   programs = {
     uv.enable = true;
-    lazygit.enable = true;
+    lazygit = {
+      enable = true;
+      settings.update.method = "never";
+    };
     delta.enable = lib.mkForce false;
     rizin.enable = lib.mkForce false;
   };

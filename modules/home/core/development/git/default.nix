@@ -33,6 +33,7 @@
     lazygit = {
       enable = true;
       settings = {
+        update.method = "never";
         git = {
           diffRenderers = [
             {
