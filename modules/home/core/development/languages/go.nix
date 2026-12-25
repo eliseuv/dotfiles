@@ -10,9 +10,6 @@
 
     home.packages = with pkgs; [
 
-      # LSP
-      gopls
-
       # godoc, goimports, etc.
       gotools
 

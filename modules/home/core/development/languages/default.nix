@@ -12,21 +12,12 @@
 
     home.packages = with pkgs; [
 
-      # Assembly LSP
-      asm-lsp
-
-      # Fortran LSP
-      fortls
-
       # Lean: elan selects the toolchain per project from lean-toolchain
       elan
 
       # Shell formatter and linter
       shfmt
       shellcheck
-
-      # Uiua
-      uiua
 
     ];
 

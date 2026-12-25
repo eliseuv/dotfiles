@@ -12,9 +12,6 @@
 
       typst
 
-      # LSP
-      tinymist
-
       # Formatter
       typstyle
       prettypst
