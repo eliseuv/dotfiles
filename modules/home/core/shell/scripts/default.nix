@@ -59,7 +59,8 @@ in
     (import ./_drive.nix {
       inherit pkgs;
       inherit lib;
-      shareFile = null;
+      # Hosts that can't decrypt user secrets keep ~/.config/drive/share.
+      shareFile = if config.my.secrets.user.enable then config.sops.secrets."drive/share".path else null;
     })
   ]
   # ntfy-watch. Without the topic it would only fail once nobody is watching.
@@ -69,6 +70,8 @@ in
       inherit ntfy;
     }
   );
+
+  sops.secrets = lib.mkIf config.my.secrets.user.enable { "drive/share" = { }; };
 
   my.home.agentSkills = lib.mkIf config.my.secrets.user.enable {
     ntfy-watch = ./skills/ntfy-watch;
