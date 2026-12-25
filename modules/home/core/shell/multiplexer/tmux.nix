@@ -139,7 +139,9 @@ in
 
   programs.tmux = {
     enable = true;
-    prefix = "`";
+    # The same in all multiplexers; Ctrl+b is page-up in Neovim and
+    # backgrounds a task in Claude Code
+    prefix = "M-Space";
     keyMode = "vi";
     terminal = "tmux-256color";
     escapeTime = 0;
@@ -241,6 +243,15 @@ in
       # Cleaner panes separator
       set -g pane-border-lines simple
 
+      # Resize mode, as in zellij and herdr: stay in the key table until Escape
+      # (or any key it does not bind)
+      bind r switch-client -T resize
+      bind -T resize h resize-pane -L 5 \; switch-client -T resize
+      bind -T resize j resize-pane -D 5 \; switch-client -T resize
+      bind -T resize k resize-pane -U 5 \; switch-client -T resize
+      bind -T resize l resize-pane -R 5 \; switch-client -T resize
+      bind -T resize Escape switch-client -T root
+
       # Increase repeat time to send multple commands a time
       set -sg repeat-time 1000
 
@@ -263,9 +274,6 @@ in
 
       # Status bar on top
       set -g status-position top
-
-      # Send prefix to nested session
-      bind-key -n C-a send-prefix
     '';
 
     tmuxinator.enable = true;
