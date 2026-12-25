@@ -72,9 +72,10 @@ description sections in this order, as they settle:
 - `## Plan` — the POCs and checkpoints, or the units, as items (below). Nothing
   planned becomes a task while the epic is proposed.
 
-`language` names a fragment in `~/Projects/flakes/` (`<language>.flake.nix`); a
-track wanting something without one is a legitimate answer, but say a fragment
-must be written before scaffolding. Decisions, ruled-out approaches and
+`language` names a template in `~/Projects/templates/` (a directory there; `rust` is
+a whole workspace, `rust-shell` only its dev shell); a track wanting something
+without one is a legitimate answer, but say a template must be written before
+scaffolding. Decisions, ruled-out approaches and
 assumptions are notes on the project epic.
 
 ### Plan items
@@ -206,23 +207,21 @@ POC, checkpoint and unit IDs are local to the epic (and topic for units).
 ```sh
 REPO=~/Projects/<project|learning>/<name>
 FRAGMENTS=<this skill's directory>/assets/gitignore
-mkdir -p "$REPO"
-cat "$FRAGMENTS/base.gitignore" "$FRAGMENTS/<language>.gitignore" > "$REPO/.gitignore"  # omit the second if absent
-command cp -f ~/Projects/flakes/<language>.flake.nix "$REPO/flake.nix"
-echo "use flake" > "$REPO/.envrc"
+nix flake new -t ~/Projects/templates#<language> "$REPO"
+# Replaces the template's own, which ignores .envrc. For a variant such as
+# rust-shell the second is its base language's; omit it if absent.
+cat "$FRAGMENTS/base.gitignore" "$FRAGMENTS/<language>.gitignore" >| "$REPO/.gitignore"
 git -C "$REPO" init
 aven edit <ref> --metadata "repo=$REPO"
 aven project path add <key> "$REPO"
 ```
 
-`cp` is aliased to `cp -iv` here, and `cp -f` does not override that — use
-`command cp -f`.
-
 - **`README.md`** — `# <Title>`, one or two sentences on what it is, then
   installation/usage/prerequisites as warranted. Draw on Problem and
   Interfaces; never restate goals, POCs or checkpoints — they live in aven.
-- **`CLAUDE.md`** — learning tracks only: `@~/.claude/includes/assisted-learning.md`.
-  Project repos need none; the conventions are global.
+- **`CLAUDE.md`** — learning tracks only: `@~/.claude/includes/assisted-learning.md`,
+  added to the template's file if it has one. Project repos need no more than
+  the template's; the conventions are global.
 
 **Do not commit.** The initial commit is the user's — say so. Report the repo
 path, what was scaffolded, and that `aven list` inside it now resolves to the
