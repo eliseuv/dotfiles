@@ -22,6 +22,7 @@ This repository contains my personal NixOS and Home Manager configuration, manag
 - **Agent instructions**: the shared working agreement deploys to Claude and Codex for `evf` only
 - **Flake updates**: click the Waybar update widget to review pending inputs, check now, or open the upgrade terminal
 - **Helper Tools**: `nh`, `just`
+- **Drive**: `drive put|get|ls|link` moves files to and from the NAS drive on wheatley, over the tailnet or at home. It reads the share ID, which is a secret, from `~/.config/drive/share`
 - **Background notifications**: `ntfy-watch` sends an ntfy notification when a process exits or a condition becomes true, after the shell or agent that started it is gone; the `ntfy-watch` agent skill drives it
 - **Browser sessions**: `snss` reads and safely edits Brave's open tabs and windows; the `snss` agent skill drives it
 - **Codex Remote Control**: private service socket and [app pairing helper](docs/codex-remote-control.md)

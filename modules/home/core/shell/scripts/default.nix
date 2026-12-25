@@ -55,6 +55,12 @@ in
       inherit lib;
       inherit (config.my) wakeOnLan;
     })
+    # drive
+    (import ./_drive.nix {
+      inherit pkgs;
+      inherit lib;
+      shareFile = null;
+    })
   ]
   # ntfy-watch. Without the topic it would only fail once nobody is watching.
   ++ lib.optional config.my.secrets.user.enable (
