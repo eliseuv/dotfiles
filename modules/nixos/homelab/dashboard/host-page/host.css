@@ -326,7 +326,12 @@ summary { padding-block: 0.65rem; color: rgb(var(--portal-blue)); }
 }
 @media (max-width: 40rem) {
   .actions button { flex: 1 0 auto; }
-  #config-panel .actions { width: 100%; }
+  #config-panel .actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #check-config { grid-column: 1 / -1; }
   #switch-panel > .actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -427,9 +432,9 @@ body:has(#confirmation[open]) { overflow: hidden; }
 
 #config-summary summary { min-height: 2.75rem; padding-block: 0.625rem; }
 #config-summary ul { margin: 0.25rem 0; padding-left: 1.25rem; }
-#push-result:empty { display: none; }
-#push-result.pushed { color: rgb(var(--green)); }
-#push-config:enabled { border-color: rgb(var(--portal-blue)); color: rgb(var(--portal-blue)); }
+#config-result:empty { display: none; }
+#config-result.success { color: rgb(var(--green)); }
+#rebase-config:enabled, #push-config:enabled { border-color: rgb(var(--portal-blue)); color: rgb(var(--portal-blue)); }
 
 #launch-status:empty { display: none; }
 #launch-status { color: rgb(var(--red)); }

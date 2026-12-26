@@ -15,7 +15,7 @@
   let switchError = null;
   let configReport = null;
   let checkingConfig = false;
-  let pushingConfig = false;
+  let configAction = null;
   let comparison = null;
   let comparisonRequest = 0;
   let logLoading = false;
@@ -202,7 +202,7 @@
   });
 
   const doSwitch = async (kind) => {
-    if (pushingConfig || requestingSwitch || !["idle", "failed"].includes(switchState)) return;
+    if (configAction || requestingSwitch || !["idle", "failed"].includes(switchState)) return;
     const spec = switchKinds[kind];
     const tile = data.tile;
     if (!await confirmAction(spec.label, spec.confirm(tile))) return;
@@ -397,7 +397,7 @@
       // Only the active action shows progress. All three share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
-      button.disabled = !online || pushingConfig || !!requestingSwitch || !["idle", "failed"].includes(state);
+      button.disabled = !online || !!configAction || !!requestingSwitch || !["idle", "failed"].includes(state);
       button.textContent = requestingSwitch === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
       button.title =
         own === "failed"
@@ -410,24 +410,28 @@
   };
 
   const checkButton = document.getElementById("check-config");
+  const rebaseButton = document.getElementById("rebase-config");
   const pushButton = document.getElementById("push-config");
   const configStatus = document.getElementById("config-status");
   const configSummary = document.getElementById("config-summary");
-  const pushResult = document.getElementById("push-result");
+  const configResult = document.getElementById("config-result");
   const configUrl = () => `/api/svc/config/${encodeURIComponent(data.tile)}`;
 
   const countLabel = (count, label) => `${count} ${label}${count === 1 ? "" : "s"}`;
 
   const configControls = () => {
     document.getElementById("config-panel").hidden = !data.switch;
-    checkButton.disabled = !online || checkingConfig || pushingConfig;
-    pushButton.disabled = checkButton.disabled || !configReport || !!configReport.blocked ||
-      !!requestingSwitch || !["idle", "failed"].includes(switchState);
-    pushButton.textContent = pushingConfig ? "Pushing…" : "Push config";
+    checkButton.disabled = !online || checkingConfig || !!configAction;
+    const busy = checkButton.disabled || !configReport || !!requestingSwitch ||
+      !["idle", "failed"].includes(switchState);
+    pushButton.disabled = busy || !!configReport.blocked;
+    rebaseButton.disabled = busy || configReport.rebase_blocked !== "";
+    rebaseButton.textContent = configAction === "rebase" ? "Rebasing…" : "Rebase";
+    pushButton.textContent = configAction === "push" ? "Pushing…" : "Push config";
   };
 
   const checkConfig = async () => {
-    if (!online || !data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
+    if (!online || !data?.switch || checkingConfig || configAction || document.querySelector("[data-view=overview]").hidden) return;
     checkingConfig = true;
     configReport = null;
     renderTree();
@@ -438,7 +442,7 @@
     try {
       const response = await fetch(configUrl(), { headers: svcHeaders, cache: "no-store" });
       if (response.status === 401) {
-        configStatus.replaceChildren(el("a", { href: "/api/svc/login" }, "Log in"), " to compare and push this host’s config.");
+        configStatus.replaceChildren(el("a", { href: "/api/svc/login" }, "Log in"), " to manage this host’s config.");
         return;
       }
       const body = await response.json().catch(() => null);
@@ -449,12 +453,15 @@
         el("p", { class: "muted" }, relation && `Local ${relation} · `, `Checked ${new Date().toLocaleTimeString()}`),
         branch !== "master" && el("p", { class: "error" }, `Checked out: ${branch}`),
         changed && el("details", {},
-          el("summary", {}, `${countLabel(changed, "tracked file")} to commit as WIP`),
+          el("summary", {}, `${countLabel(changed, "tracked file")} with edits`),
           el("ul", {}, files.map(file => el("li", {}, file))),
           changed > files.length && `and ${changed - files.length} more`),
         tags.length && el("p", {}, `Tags to push: ${tags.join(", ")}`),
       ].filter(Boolean));
-      configStatus.textContent = blocked || "Push publishes master and generation tags without switching. Untracked files stay local.";
+      configStatus.textContent = behind && branch === "master"
+        ? (body.rebase_blocked ?? "Update this host’s dashboard service to enable Rebase.") ||
+          "Rebase local master onto origin/master before pushing."
+        : blocked || "Push publishes master and generation tags without switching. Untracked files stay local.";
       configReport = body;
       renderTree();
     } catch (error) {
@@ -467,35 +474,55 @@
   };
 
   checkButton.addEventListener("click", checkConfig);
-  pushButton.addEventListener("click", async () => {
-    if (pushButton.disabled) return;
-    const { token, local, ahead, tags, changed } = configReport;
+  const changeConfig = async (action) => {
+    const rebase = action === "rebase";
+    const button = rebase ? rebaseButton : pushButton;
+    if (button.disabled) return;
+    const { token, local, remote, ahead, behind, tags, changed } = configReport;
     const wip = changed ? `Commit ${countLabel(changed, "tracked file")} as WIP, then push` : "Push";
-    if (!await confirmAction("Push config", `Local master · ${local.slice(0, 10)}
+    const message = rebase
+      ? `Local master · ${local.slice(0, 10)}
+origin/master · ${remote.slice(0, 10)}
+Bring in ${countLabel(behind, "remote commit")}${ahead ? ` and replay ${countLabel(ahead, "local commit")} with new IDs` : ""}?
+Conflicts abort the rebase. No switch, tag changes or push.`
+      : `Local master · ${local.slice(0, 10)}
 ${wip} master to origin?
-${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag")}. Untracked files stay local.`)) return;
-    if (pushButton.disabled || configReport?.token !== token) return;
-    pushingConfig = true;
+${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag")}. Untracked files stay local.`;
+    if (!await confirmAction(button.textContent, message)) return;
+    if (button.disabled || configReport?.token !== token) return;
+    configAction = action;
     configReport = null;
     renderTree();
     renderSwitch();
-    pushResult.className = "";
-    pushResult.textContent = "Rechecking the checkout and pushing to origin…";
+    configResult.className = "";
+    configResult.textContent = rebase ? "Rechecking and rebasing local master…" : "Rechecking the checkout and pushing to origin…";
     try {
-      const response = await fetch(`${configUrl()}/${token}`, { method: "POST", headers: svcHeaders });
+      const url = rebase ? `${configUrl()}/rebase/${token}` : `${configUrl()}/${token}`;
+      const response = await fetch(url, { method: "POST", headers: svcHeaders });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !body?.pushed) throw new Error(body?.error || `HTTP ${response.status}. Check the remote before retrying.`);
-      pushResult.className = "pushed";
-      pushResult.textContent = `Pushed ${body.pushed.slice(0, 10)} to origin/master with ${countLabel(body.tags.length, "generation tag")}.`;
+      if (response.status === 409 && body?.error) {
+        configResult.className = "error";
+        configResult.textContent = body.error;
+        return;
+      }
+      if (!response.ok || !(rebase ? body?.rebased : body?.pushed))
+        throw new Error(body?.error || `HTTP ${response.status}. Check the remote before retrying.`);
+      configResult.className = "success";
+      configResult.textContent = rebase
+        ? `Rebased local master onto ${remote.slice(0, 10)}. Now at ${body.rebased.slice(0, 10)}.`
+        : `Pushed ${body.pushed.slice(0, 10)} to origin/master with ${countLabel(body.tags.length, "generation tag")}.`;
     } catch (error) {
-      pushResult.className = "error";
-      pushResult.textContent = `Push unconfirmed. ${error.message}`;
+      configResult.className = "error";
+      configResult.textContent = `${rebase ? "Rebase" : "Push"} unconfirmed. ${error.message}`;
     } finally {
-      pushingConfig = false;
+      configAction = null;
       renderSwitch();
       checkConfig();
     }
-  });
+  };
+
+  rebaseButton.addEventListener("click", () => changeConfig("rebase"));
+  pushButton.addEventListener("click", () => changeConfig("push"));
 
   const renderTree = () => {
     const panel = document.getElementById("commit-tree");

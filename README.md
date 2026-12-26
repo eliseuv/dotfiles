@@ -415,12 +415,19 @@ included uncommitted edits. If a rebase removed that revision from local
 master, the page says so. The graph requires updated config support on the
 target host.
 
+**Rebase** in **Configuration** updates the host’s local master when it
+is behind or has diverged. Commit or stash tracked edits on the host first.
+Review the two revisions and confirm. The host fast-forwards or replays its
+local commits onto the checked origin/master revision. A conflict aborts
+the rebase and lists the affected files. Rebase leaves generation tags and
+the running system alone and never pushes.
+
 **Push config** commits tracked edits as WIP and pushes master and the host's
 missing, reachable generation tags without switching. Untracked files stay
-local. The comparison and push require the dashboard login over Tailscale.
+local. These Git actions require the dashboard login over Tailscale.
 
-If master is behind or diverged, reconcile it first. The host checks again
-before pushing and refuses stale confirmations. If Git rejects the push
+The host rechecks the checkout and remote before rebasing or pushing and
+refuses stale confirmations. If Git rejects the push
 after the WIP commit, that commit stays local for a retry. Deploy the
 updated host configuration on Wheatley and the target host to enable this.
 
