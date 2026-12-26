@@ -704,7 +704,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
 
   const render = () => {
     const name = data.tile || host;
-    document.title = `${name} · Aperture Science`;
+    document.title = `Manage ${name} · Aperture Science`;
     document.getElementById("title").textContent = name;
     renderSummary();
     renderSwitch();

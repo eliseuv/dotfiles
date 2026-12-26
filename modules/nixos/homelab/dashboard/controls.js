@@ -1,12 +1,7 @@
 // Restart and start-or-stop (one button, last, like on/off below) buttons on
 // tiles backed by a systemd unit; host tiles get, in this order and as
-// configured: ports (a menu of its open dev servers, and start buttons for
-// those with a unit),
-// home switch and switch (pull the dotfiles and switch only every user's
-// Home Manager, or the system too; a config page button instead where the
-// host has a page, which switches from there), tailscale
-// (on/off), restart, and on/off, one button that wakes the host while it's
-// down and powers it off while it's up (controls.nix).
+// configured: Manage for hosts with a page, ports, home and system switches
+// for hosts without a page, Tailscale, restart and wake or power off.
 // Which tile gets which, and where its terminal, page, uptime and ports are,
 // comes from svcctl's tile list (/api/svc/tiles), loaded before the first
 // status poll.
@@ -40,23 +35,11 @@
   // Tile name -> {lan, tailnet} addresses of a page host, for the tile's
   // tooltip; svcctl keeps the last LAN one while the host is off.
   const addresses = {};
-  const deployments = {};
   const refreshingReports = new Set();
-  const deploymentLabels = {
-    current: "Up to date",
-    pending: "Built · awaiting activation",
-    differs: "Differs from master",
-    unknown: "Status unknown",
-  };
-
-  const recordReport = (name, { addresses: found, status, report, error, refreshing }) => {
+  const recordReport = (name, { addresses: found, refreshing }) => {
     addresses[name] = found;
-    if (!tiles[name].page) return render();
     if (refreshing) refreshingReports.add(name);
     else refreshingReports.delete(name);
-    const running = report?.generations?.find(g => g.path === report.current);
-    deployments[name] = refreshing ? "Refreshing…" : error ? "Report unavailable" :
-      [running && `#${running.number}`, deploymentLabels[status?.state] || deploymentLabels.unknown].filter(Boolean).join(" · ");
     render();
   };
   const uptimeResync = 60 * 1000;
@@ -156,27 +139,8 @@
       });
   };
 
-  const sessionCounts = new Map();
-  const refreshSessionCounts = (name) => {
-    if (states[name] !== "up") {
-      sessionCounts.delete(name);
-      return;
-    }
-    const now = performance.now();
-    if (document.hidden || now < sessionCounts.get(name)?.next) return;
-    const entry = { next: now + 30000, label: sessionCounts.get(name)?.label };
-    sessionCounts.set(name, entry);
-    call("GET", `/sessions/summary/${encodeURIComponent(name)}`)
-      .then(({ working, running, waiting }) => {
-        entry.label = [`${working + running} active`, waiting && `${waiting} waiting`].filter(Boolean).join(" · ");
-      })
-      .catch(() => { entry.label = ""; })
-      .finally(render);
-  };
-
   const syncUptimes = (previousSwitches) => {
     for (const name in tiles) {
-      if (tiles[name].page) refreshSessionCounts(name);
       if (!tiles[name].uptime) continue;
       if (!(name in addresses)) fetchAddresses(name);
       if (states[name] !== "up") {
@@ -285,8 +249,6 @@
       '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>',
     config: '<path d="M10.2 4.6L10.4 1.6L13.6 1.6L13.8 4.6L15.9 5.5L18.2 3.6L20.4 5.8L18.5 8.1L19.4 10.2L22.4 10.4L22.4 13.6L19.4 13.8L18.5 15.9L20.4 18.2L18.2 20.4L15.9 18.5L13.8 19.4L13.6 22.4L10.4 22.4L10.2 19.4L8.1 18.5L5.8 20.4L3.6 18.2L5.5 15.9L4.6 13.8L1.6 13.6L1.6 10.4L4.6 10.2L5.5 8.1L3.6 5.8L5.8 3.6L8.1 5.5z"/><circle cx="12" cy="12" r="3"/>',
-    sessions: '<path d="M4 4h16v12H9l-5 4zM8 9l2 2-2 2M13 13h3"/>',
-    processes: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
     socket: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 8v4M15 8v4M9 17h6"/>',
   };
 
@@ -317,20 +279,16 @@
     return element;
   };
 
-  const pageLink = (name, icon, label) => {
-    const element = document.createElement("a");
-    element.className = `svcctl-${icon}`;
-    if (icon === "config") {
-      element.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}`;
-      element.title = `Open updates and generation history for ${name}`;
-    } else {
-      element.setAttribute("role", "link");
-    }
-    element.dataset.label = label;
-    element.setAttribute("aria-label", `${label} on ${name}`);
-    element.innerHTML = iconSvg(icon);
-    element.addEventListener("click", (event) => event.stopPropagation());
-    return element;
+  const pageLink = (name) => {
+    const link = document.createElement("a");
+    link.className = "svcctl-config";
+    link.href = `/hosts/?host=${encodeURIComponent(tiles[name].page)}`;
+    link.title = `Manage ${name}`;
+    link.dataset.label = "Manage";
+    link.setAttribute("aria-label", link.title);
+    link.innerHTML = iconSvg("config");
+    link.addEventListener("click", (event) => event.stopPropagation());
+    return link;
   };
 
   // The tile's own link opens the terminal, which only answers while the
@@ -444,13 +402,6 @@
     const state = document.createElement("span");
     state.className = "svcctl-state";
     bar.append(state);
-    if (kinds.config) {
-      const deployment = document.createElement("span");
-      deployment.className = "svcctl-deployment";
-      const summary = document.createElement("span");
-      summary.className = "svcctl-agent-counts";
-      bar.append(deployment, summary);
-    }
     const switching = document.createElement("span");
     switching.className = "svcctl-switch-status";
     switching.hidden = true;
@@ -468,10 +419,7 @@
     if (kinds.unit) {
       actions.append(button(name, "restart", "restart"), button(name, "run", "play"));
     }
-    if (kinds.config) {
-      actions.append(pageLink(name, "config", "Updates"), pageLink(name, "processes", "Processes"),
-        pageLink(name, "sessions", "Sessions"));
-    }
+    if (kinds.config) actions.append(pageLink(name));
     if (kinds.ports) actions.append(portsButton(name, menu));
     if (kinds.switch) actions.append(button(name, "home-switch", "home"), button(name, "switch", "download"));
     if (kinds.tailscale) actions.append(button(name, "tailscale", "link"));
@@ -547,8 +495,6 @@
       const state = displayState(name);
       const switchState = kinds.switch || kinds.config ? switchStates[name] || "unknown" : "";
       const switchDetail = (switchState && switchDetails[name]) || {};
-      const deployment = kinds.config && state === "up" ? deployments[name] || "" : "";
-      const counts = state === "up" ? sessionCounts.get(name)?.label || "" : "";
       const switchReason = [switchDetail.stage, switchDetail.message].filter(Boolean).join(": ");
       const succeeded = switchState === "idle" && switchDetail.result === "success";
       const finished = switchDetail.finished_at ? new Date(switchDetail.finished_at * 1000).toLocaleString() : "";
@@ -572,8 +518,6 @@
       if (
         (bar.dataset.ports || "") === portState &&
         bar.dataset.ping === ping &&
-        (bar.dataset.sessions || "") === counts &&
-        (bar.dataset.deployment || "") === deployment &&
         bar.dataset.state === state &&
         (bar.dataset.switch || "") === switchState &&
         (bar.dataset.switchReason || "") === switchReason &&
@@ -594,39 +538,16 @@
       bar.dataset.finished = finished;
       bar.dataset.switchKind = switchDetail.kind || "";
       bar.dataset.ping = ping;
-      if (kinds.config) {
-        bar.dataset.deployment = deployment;
-        const link = bar.querySelector(".svcctl-config");
-        bar.querySelector(".svcctl-deployment").textContent = deployment;
-        link.setAttribute("aria-label", `${name} updates ${deployment}`);
-        bar.dataset.sessions = counts;
-        for (const view of ["processes", "sessions"]) {
-          const action = bar.querySelector(`.svcctl-${view}`);
-          const label = action.dataset.label;
-          if (state === "up") {
-            action.href = link.href + "#" + view;
-            action.removeAttribute("aria-disabled");
-            action.title = `${label} on ${name}`;
-          } else {
-            action.removeAttribute("href");
-            action.setAttribute("aria-disabled", "true");
-            action.title = `${label} require ${name} to be online`;
-          }
-        }
-        const sessions = bar.querySelector(".svcctl-sessions");
-        sessions.setAttribute("aria-label", [`Sessions on ${name}`, counts].filter(Boolean).join(", "));
-        const summary = bar.querySelector(".svcctl-agent-counts");
-        summary.textContent = counts ? "Agents · " + counts : "";
-      }
       const words = kinds.unit ? {} : { up: "Online", down: "Offline", windows: "Windows" };
       bar.querySelector(".svcctl-state").textContent =
         (words[state] || state) + ping + (away ? " · Away from LAN" : "");
       const switching = bar.querySelector(".svcctl-switch-status");
-      switching.hidden = !succeeded && switchState !== "switching" && switchState !== "failed";
+      const showResult = succeeded && (!kinds.config || switchDetail.push === "failed");
+      switching.hidden = !showResult && switchState !== "switching" && switchState !== "failed";
       const update = switchDetail.kind === "test" ? "System test + home" :
         homeRun ? "Home update" : "Full switch";
       switching.title = [finished, switchReason, switchDetail.push_message].filter(Boolean).join(" · ");
-      if (succeeded) {
+      if (showResult) {
         const push = switchDetail.push === "failed" ? " · push failed" : switchDetail.push === "success" ? " · pushed" : "";
         switching.textContent = `${update} succeeded${push}${finished ? " · " + finished : ""}`;
       } else if (switchState === "failed") {
