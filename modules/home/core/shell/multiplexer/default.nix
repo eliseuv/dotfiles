@@ -10,11 +10,10 @@
   ...
 }:
 let
-  # One session name for all, so switching multiplexers keeps the habit
   attachCommand = {
-    tmux = "${lib.getExe pkgs.tmux} new-session -A -s ssh";
-    zellij = "${lib.getExe pkgs.zellij} attach --create ssh";
-    herdr = "${lib.getExe config.programs.herdr.package} --session ssh";
+    tmux = "${lib.getExe pkgs.tmux} new-session -A -s";
+    zellij = "${lib.getExe pkgs.zellij} attach --create";
+    herdr = "${lib.getExe config.programs.herdr.package} --session";
   };
 in
 {
@@ -33,7 +32,15 @@ in
 
   config = lib.mkIf (config.my.home.multiplexer != null) {
     home.packages = [
-      (pkgs.writeShellScriptBin "mux-attach" "exec ${attachCommand.${config.my.home.multiplexer}}")
+      (pkgs.writeShellScriptBin "mux-attach" ''
+        session=local
+        if [[ -n "$SSH_CONNECTION" ]]; then
+          session=ssh
+        elif [[ "$1" == --dashboard ]]; then
+          session=dashboard
+        fi
+        exec ${attachCommand.${config.my.home.multiplexer}} "$session"
+      '')
     ];
     # The only multiplexer alias: it follows the choice above
     home.shellAliases.t = "mux-attach";

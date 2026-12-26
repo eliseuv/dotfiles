@@ -20,8 +20,7 @@ let
   # arguments to a shell as code or through to the multiplexer.
   terminal = pkgs.writeShellScript "dashboard-terminal" ''
     if [ "$#" -eq 0 ]; then
-      # The home's mux-attach, so the dashboard and SSH share one session
-      exec ${pkgs.zsh}/bin/zsh -lc 'exec mux-attach'
+      exec ${pkgs.zsh}/bin/zsh -lc 'exec mux-attach --dashboard'
     fi
     if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^[a-f0-9]{64}$ ]]; then
       exit 1
