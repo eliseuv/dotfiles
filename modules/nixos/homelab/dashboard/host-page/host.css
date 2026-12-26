@@ -131,17 +131,23 @@ button:enabled:hover, select:enabled:hover { border-color: rgb(var(--portal-blue
   font-weight: 600;
 }
 #switch:enabled:hover, #compare:enabled:hover { background: #ffb544; }
-#summary { border-left: 4px solid var(--muted); }
-#summary[data-state=current] { border-color: rgb(var(--green)); }
-#summary[data-state=pending] { border-color: rgb(var(--portal-blue)); }
-#summary[data-state=differs] { border-color: #ff9a00; }
-#summary h2 { font-size: 1.6rem; }
 dl, dd, ol { margin: 0; padding: 0; }
-.systems, .facts { display: grid; gap: 0.5rem 1rem; }
-.systems { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.systems > div + div { border-left: 1px solid var(--card-border); padding-left: 1rem; }
-.systems dd:first-of-type { font: 600 1.2rem/1.6 var(--font-mono); }
-.facts { grid-template-columns: auto 1fr; }
+.revision {
+  display: grid;
+  grid-template-columns: 11rem 10rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--card-border);
+}
+.revision dd:empty { display: none; }
+.revision dt { font-weight: 500; color: var(--text); font-size: 1rem; }
+#running .revision dd:empty { display: none; }
+.revision dt { font-weight: 600; }
+#config-panel { margin-top: 0; }
+#config-panel .bar { margin-top: 0.85rem; }
+#config-status { flex: 1 1 18rem; font-size: 0.9rem; }
+.facts { display: grid; gap: 0.5rem 1rem; grid-template-columns: auto 1fr; }
 #stages {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
@@ -335,10 +341,16 @@ pre.error {
 }
 @media (max-width: 40rem) {
   .actions button { flex: 1 0 auto; }
-  .systems { gap: 0.35rem; }
-  .systems > div + div { padding-left: 0.35rem; }
-  .systems dd:first-of-type { font-size: 1rem; }
-  .systems .commit { font-size: 0.8rem; }
+  .revision {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0 0.4rem;
+    padding-block: 0.25rem 0.6rem;
+  }
+  .revision a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  #config-panel .actions { width: 100%; }
+  .revision dd:last-child { grid-column: 1 / -1; }
+  .revision .commit { font-size: 0.85rem; }
   .facts { grid-template-columns: 1fr; gap: 0; }
   .facts dd + dt { margin-top: 0.6rem; }
   .card .toolbar label { flex-basis: 100%; }
@@ -397,8 +409,7 @@ pre.error {
   .process-state { display: none; }
 }
 
-#config-summary p { margin-top: 0.75rem; }
-#config-summary summary { padding: 0; }
+#config-summary summary { min-height: 2.75rem; padding-block: 0.625rem; }
 #config-summary ul { margin: 0.25rem 0; padding-left: 1.25rem; }
 #push-result:empty { display: none; }
 #push-result.pushed { color: rgb(var(--green)); }

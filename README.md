@@ -389,15 +389,17 @@ update shows the stage and reported reason when available. Open **Updates**
 for the full message and choose **View switch output** for the journal.
 If the request itself fails or the outcome is unknown, refresh before retrying.
 
-**Overview** shows running, booted and master generations, report freshness,
-and switch activity with stage and elapsed time. **Refresh** checks the
-switch service and requests a fresh report (limited to once every 30 seconds
-per host). If master matches a different kept generation, compare it directly
-with the running system.
+**Overview** shows the running generation and its recorded commit alongside
+the host's local master and live origin/master. A **dirty** build included
+uncommitted edits. Expand tracked edits to review the files. **Check remote**
+refreshes the Git comparison, including ahead and behind counts and missing
+generation tags. **Refresh** also checks the switch service and requests a
+fresh host report (limited to once every 30 seconds per host).
 
-**Local config vs origin** compares the host's checkout with the live push
-destination on opening Overview. **Check remote** refreshes the comparison.
-Review the ahead and behind counts, tracked edits and missing generation tags.
+**System details** shows the booted generation and the last evaluation of
+master. Different commits can produce the same NixOS build. If that build
+matches a different kept generation, compare it directly with the running system.
+
 **Push config** commits tracked edits as WIP and pushes master and the host's
 missing, reachable generation tags without switching. Untracked files stay
 local. The comparison and push require the dashboard login over Tailscale.

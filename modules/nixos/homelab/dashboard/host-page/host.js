@@ -62,7 +62,7 @@
     return { rev, dirty: dirty === "dirty" };
   };
 
-  const commit = (revision) => {
+  const commit = (revision, length = 7) => {
     if (!revision)
       return el(
         "span",
@@ -73,7 +73,7 @@
     return el(
       "span",
       { class: "commit" },
-      el("a", { href: `${repo}/commit/${rev}`, target: "_blank", rel: "noopener" }, rev.slice(0, 7)),
+      el("a", { href: `${repo}/commit/${rev}`, target: "_blank", rel: "noopener", title: rev }, rev.slice(0, length)),
       dirty && el("span", { class: "tag dirty", title: "Built with uncommitted changes" }, "dirty"),
     );
   };
@@ -253,9 +253,9 @@
   // ------------------------------------------------------------- rendering
 
   const statusLabels = {
-    current: "Up to date with master",
-    pending: "Master built, awaiting activation",
-    differs: "Differs from master",
+    current: "Running system matches the evaluated build",
+    pending: "Evaluated build awaiting activation",
+    differs: "Running system differs from the evaluated build",
     unknown: "Deploy status unknown",
   };
 
@@ -406,6 +406,12 @@
     pushButton.textContent = pushingConfig ? "Pushing…" : "Push config";
   };
 
+  const revisionRow = (label, revision, ...details) =>
+    el("div", { class: "revision" },
+      el("dt", {}, label),
+      el("dd", {}, revision ? commit(revision, 10) : "Unknown"),
+      el("dd", {}, ...details));
+
   const checkConfig = async () => {
     if (!data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
     checkingConfig = true;
@@ -423,20 +429,23 @@
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.token) throw new Error(body?.error || "Git comparison unavailable on this host.");
       const { local, remote, branch, ahead, behind, tags, changed, files, blocked } = body;
-      const relation = ahead || behind ? `${ahead} ahead · ${behind} behind` : "Commits in sync";
-      configStatus.textContent = `${relation} · checked ${new Date().toLocaleTimeString()}`;
-      const facts = el("dl", { class: "facts" },
-        el("dt", {}, "Local master"), el("dd", {}, el("code", { title: local }, local.slice(0, 10))),
-        el("dt", {}, "origin/master"), el("dd", {}, el("code", { title: remote }, remote.slice(0, 10))),
-        el("dt", {}, `Checkout · ${branch}`), el("dd", {}, changed
-          ? el("details", {}, el("summary", {}, `${countLabel(changed, "tracked file")} to commit as WIP`),
+      const relation = ahead && behind ? `Local: ${ahead} ahead · ${behind} behind`
+        : ahead ? `Local is ${countLabel(ahead, "commit")} ahead`
+        : behind ? `Local is ${countLabel(behind, "commit")} behind`
+        : "Same commit as local master";
+      configSummary.replaceChildren(
+        revisionRow("Local master", local,
+          branch !== "master" && el("p", { class: "error" }, `Checked out: ${branch}`),
+          changed ? el("details", {},
+            el("summary", {}, `${countLabel(changed, "tracked file")} to commit as WIP`),
             el("ul", {}, files.map(file => el("li", {}, file))),
             changed > files.length && `and ${changed - files.length} more`)
-          : "No tracked edits"),
-        el("dt", {}, "Tags to push"), el("dd", {}, tags.length ? tags.join(", ") : "None"),
+            : "No tracked edits",
+          tags.length > 0 && el("p", {}, `Tags to push: ${tags.join(", ")}`)),
+        revisionRow("Remote origin/master", remote, relation,
+          el("p", { class: "muted" }, `Checked ${new Date().toLocaleTimeString()}`)),
       );
-      configSummary.replaceChildren(facts, el("p", { class: "muted" }, blocked ||
-        "Pushes master and missing generation tags without switching. Untracked files stay local."));
+      configStatus.textContent = blocked || "Push publishes master and generation tags without switching. Untracked files stay local.";
       configReport = body;
     } catch (error) {
       configStatus.textContent = error.message;
@@ -482,39 +491,39 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     const booted = report && byPath(report.booted);
     const target = generations().find(g => g.number === status.generation);
     const reboot = current && booted && current.kernel && booted.kernel && current.kernel !== booted.kernel;
-    const system = (label, generation, revision, fallback) => el("div", {},
-      el("dt", {}, label),
-      el("dd", {}, generation ? `#${generation.number}` : fallback),
-      el("dd", {}, commit(revision)),
-    );
-    const summary = document.getElementById("summary");
-    summary.dataset.state = error ? "unknown" : status.state;
-    summary.replaceChildren(...[
-      el("div", { class: "bar" },
-        el("h2", {}, error ? "Host report unavailable" : statusLabels[status.state]),
-        reboot && el("span", { class: "tag warn" }, "Reboot for new kernel")),
-      error && el("p", { class: "error" }, report ? "Showing cached data. " : "", error),
+    const warning = document.getElementById("report-error");
+    warning.hidden = !error;
+    warning.textContent = error ? (report ? "Showing cached host report. " : "Host report unavailable. ") + error : "";
+    const { rev, dirty } = splitRevision(current?.revision);
+    document.getElementById("running").replaceChildren(
+      revisionRow(current ? `Running #${current.number}` : "Running", rev,
+        !current ? (report ? "Generation not listed" : "No host report")
+          : !current.revision ? "No commit recorded"
+          : dirty && "Dirty build · includes uncommitted edits",
+        reboot && el("span", { class: "tag warn" }, "Reboot for new kernel")));
+
+    const systems = document.getElementById("systems");
+    systems.hidden = false;
+    const versions = g => [g?.nixos && `NixOS ${g.nixos}`, g?.kernel && `Linux ${g.kernel}`].filter(Boolean).join(" · ") || "Unknown";
+    systems.replaceChildren(...[
+      el("h2", {}, "System details"),
+      el("dl", { class: "facts" },
+        el("dt", {}, "Running"), el("dd", {}, versions(current), current?.date && ` · created ${date(current.date)}`),
+        el("dt", {}, "Booted"), el("dd", {}, report?.booted && report.current === report.booted
+          ? "Same as running" : booted ? [`#${booted.number} · `, commit(booted.revision), " · ", versions(booted)] : report ? "Unlisted" : "Unknown"),
+        report?.uptime != null && [el("dt", {}, "Uptime at report"), el("dd", {}, duration(report.uptime))],
+        el("dt", {}, "Last report"), el("dd", {}, data.fetched_at ? date(data.fetched_at) : "Never"),
+        el("dt", {}, "Evaluated master"), el("dd", {}, master ? [commit(master.rev), ` · checked ${ago(master.checked_at)}`] : "Not evaluated yet",
+          master?.evaluated_at && ` · evaluated ${date(master.evaluated_at)}`),
+        el("dt", {}, "NixOS build"), el("dd", {}, statusLabels[status.state],
+          target ? ` · #${target.number}` : master?.path && report ? " · Not kept" : ""),
+      ),
       master?.error && el("pre", { class: "error" }, master.error),
-      el("dl", { class: "systems" },
-        system("Running", current, current?.revision, report ? "Unlisted" : "Unknown"),
-        system("Booted", booted, booted?.revision, report ? "Unlisted" : "Unknown"),
-        system("Master", target, master?.rev, master?.path ? "Not kept" : "Unknown")),
       !target && status.state === "differs" && configLink(current?.revision, master?.rev),
       current && target && current.path !== target.path &&
         el("button", { type: "button", onclick: () => comparePair(current, target) },
           `Compare running → #${target.number}`),
     ].filter(Boolean));
-    const systems = document.getElementById("systems");
-    systems.hidden = false;
-    const versions = g => [g?.nixos && `NixOS ${g.nixos}`, g?.kernel && `Linux ${g.kernel}`].filter(Boolean).join(" · ") || "Unknown";
-    systems.replaceChildren(el("h2", {}, "System details"), el("dl", { class: "facts" },
-      el("dt", {}, "Running"), el("dd", {}, versions(current), current?.date && ` · created ${date(current.date)}`),
-      el("dt", {}, "Booted"), el("dd", {}, report && report.current === report.booted ? "Same as running" : versions(booted)),
-      report?.uptime != null && [el("dt", {}, "Uptime at report"), el("dd", {}, duration(report.uptime))],
-      el("dt", {}, "Last report"), el("dd", {}, data.fetched_at ? date(data.fetched_at) : "Never"),
-      el("dt", {}, "Master"), el("dd", {}, master ? `Checked ${ago(master.checked_at)}` : "Not evaluated yet",
-        master?.evaluated_at && ` · evaluated ${date(master.evaluated_at)}`),
-    ));
   };
 
   // One `nix store diff-closures` line: "<name>: <old> → <new>, <size>",

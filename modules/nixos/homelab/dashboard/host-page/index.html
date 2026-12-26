@@ -107,7 +107,22 @@
         <button type="button" id="inspect" hidden>View switch output</button>
       </section>
       <div data-view="overview">
-        <section class="card" aria-label="Deployment overview" id="summary">Loading deployment status…</section>
+        <section class="card" id="summary" aria-labelledby="config-title">
+          <h2 id="config-title">Configuration</h2>
+          <p id="report-error" class="error" hidden></p>
+          <dl id="running">Loading deployment status…</dl>
+          <div id="config-panel" hidden>
+            <dl id="config-summary"></dl>
+            <div class="bar">
+              <p id="config-status" role="status"></p>
+              <div class="actions">
+                <button id="check-config" type="button">Check remote</button>
+                <button id="push-config" type="button" disabled>Push config</button>
+              </div>
+            </div>
+            <p id="push-result" role="status"></p>
+          </div>
+        </section>
         <section class="card" id="switch-panel" hidden>
           <h2>System and home</h2>
           <div class="actions">
@@ -115,29 +130,12 @@
             <button id="system-test" type="button">System test</button>
             <button id="home-switch" type="button">Home only</button>
           </div>
-          <details>
-            <summary>What changes?</summary>
-            <p>System test activates the local checkout without changing the boot default, then switches every user’s Home Manager. Home changes persist. No pull, commit, tag or push.</p>
-            <p>Full switch and Home only commit tracked edits, rebase onto master and switch every user’s Home Manager. Full switch also builds, activates and tags NixOS first. After success it attempts to push master, including WIP commits, and the generation tag to origin. Other branches are refused.</p>
-          </details>
           <details id="switch-output">
             <summary>Recent switch output</summary>
             <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
             <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
             <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
           </details>
-        </section>
-        <section class="card" id="config-panel" hidden aria-labelledby="config-title">
-          <div class="bar">
-            <h2 id="config-title">Local config vs origin</h2>
-            <div class="actions">
-              <button id="check-config" type="button">Check remote</button>
-              <button id="push-config" type="button" disabled>Push config</button>
-            </div>
-          </div>
-          <p id="push-result" role="status"></p>
-          <p id="config-status" role="status"></p>
-          <div id="config-summary"></div>
         </section>
         <section class="card" id="systems" aria-label="System details" hidden></section>
       </div>
