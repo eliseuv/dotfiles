@@ -39,9 +39,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import agent_sessions
-import config_push
+import host_client
 import host_pages
-import processes
 
 # Keys each entry of a section needs. A config that lacks one, or names a
 # machine with no probe, stops svcctl at startup saying so, rather than as a
@@ -74,7 +73,7 @@ def config_problems(config):
                 problems.append(f"{section}.{name}: machine {entry['machine']} has no probe")
     if "pages" in config:
         pages = config["pages"]
-        problems += [f"pages: no {key}" for key in ("hosts", "eval_file", "host_report") if key not in pages]
+        problems += [f"pages: no {key}" for key in ("hosts", "eval_file") if key not in pages]
         for name, entry in pages.get("hosts", {}).items():
             missing = PAGE_KEYS - entry.keys()
             if missing:
@@ -95,15 +94,13 @@ tailscalable = config["tailscale"]
 port_targets = config["ports"]
 machines = config["probes"]
 tile_list = {"tiles": config["tiles"], "tailnet": config["tailnet"]}
-ssh_key = sys.argv[3] if len(sys.argv) > 3 else None
+host_client.ssh_key = ssh_key = sys.argv[3] if len(sys.argv) > 3 else None
 
 ACTIONS = {"start", "stop", "restart"}
 SWITCH_ACTIONS = {
     op["action"]: op["unit"] + ".service"
     for op in json.loads(Path(__file__).with_name("switches.json").read_text()).values()
 }
-# switch-status (services/_switch-status.nix), for this host's own switch.
-SWITCH_STATUS = os.environ.get("SVCCTL_SWITCH_STATUS")
 # A switch started from here that hasn't begun to run this long after is
 # taken not to have started at all.
 SWITCH_START_GRACE = 60
@@ -148,7 +145,7 @@ last_address = {}
 WINDOWS_TTL = range(65, 129)
 
 # Tile name -> "idle"/"switching"/"failed" for remote switch tiles, and the
-# status the host keeps of its latest run, from watch_switch(); the local one
+# status the host keeps of its latest run, from watch_host(); the local one
 # is read on each request.
 remote_switch = {
     name: "unknown" for name, target in switchable.items() if target["hosts"]
@@ -160,21 +157,16 @@ remote_switch_detail = {name: None for name in remote_switch}
 # taken for the new one's. See track_switch().
 pending_switch = {}
 
-# Remote switch tiles with a watch_switch() running; starting and ending one
-# hold the lock, so a switch can't land between a watcher's last look and its
-# end.
-switch_watchers = set()
-switch_watchers_lock = threading.Lock()
-
-
-# Tile name -> "on"/"off"/"unknown" for Tailscale tiles, from watch_tailscale().
+# One watcher per SSH target, shared across every tile on the machine.
 tailscale_state = {name: "unknown" for name in tailscalable}
-
-
-# Tile name -> `systemctl is-active` output for remote unit tiles, from
-# watch_unit(); its event wakes the watcher early after an action.
 remote_unit_state = {name: "unknown" for name in remote_units}
-remote_unit_poke = {name: threading.Event() for name in remote_units}
+remote_targets = {
+    target["machine"]: target
+    for group in (switchable, tailscalable, remote_units)
+    for target in group.values() if target["hosts"]
+}
+status_poke = {machine: threading.Event() for machine in remote_targets}
+host_info = {}
 
 
 # Tile name -> {port: open?}, from watch_ports().
@@ -391,7 +383,10 @@ def probe_once(machine):
 
 def probe(machine):
     while True:
+        previous = probe_state[machine]["state"]
         probe_state[machine] = probe_once(machine)
+        if previous != probe_state[machine]["state"] and machine in status_poke:
+            status_poke[machine].set()
         answering = probe_state[machine]["state"] != "down"
         hurried = time.monotonic() < probe_hurry_until[machine]
         probe_poke[machine].wait(PROBE_INTERVAL if answering or hurried else PROBE_DOWN_INTERVAL)
@@ -437,72 +432,6 @@ def send_magic_packet(mac):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         sock.sendto(payload, ("255.255.255.255", 9))
-
-
-def shared_connection():
-    # One connection per host name, shared by every call to it and kept a
-    # minute past the last: the watchers poll a host that's up every 30 s, so
-    # it holds one login rather than taking one per poll. Keepalives close a
-    # connection whose host went away without a word (Tailscale turned off,
-    # unplugged) within ~9 s, and a call caught on it falls back to a fresh
-    # login by itself, inside the timeout. Sockets in the runtime directory
-    # and connections in the unit's cgroup both go with svcctl; %C keeps the
-    # path within a socket's 108 bytes. Without that directory (tests, a
-    # run by hand), each call logs in on its own.
-    directory = os.environ.get("RUNTIME_DIRECTORY")
-    if not directory:
-        return []
-    return [
-        "-o", "ControlMaster=auto",
-        "-o", f"ControlPath={directory}/ssh-%C",
-        "-o", "ControlPersist=60",
-        "-o", "ServerAliveInterval=3",
-        "-o", "ServerAliveCountMax=2",
-    ]
-
-
-def remote(host, verb, user="remote-control", timeout=20):
-    # The host's authorized_keys forces its remote-control command, which
-    # only takes the verb from here. known_hosts comes from the system file
-    # only; svcctl has no home to keep one in. -F /dev/null skips the system
-    # ssh_config, whose gpg-agent `Match exec` runs through svcctl's nologin
-    # shell and logs a refused login on every call; the system known_hosts
-    # is ssh's default anyway.
-    return subprocess.run(
-        [
-            "ssh",
-            "-F", "/dev/null",
-            "-i", ssh_key,
-            "-o", "BatchMode=yes",
-            "-o", "ConnectTimeout=5",
-            "-o", "StrictHostKeyChecking=yes",
-            "-o", "UserKnownHostsFile=/dev/null",
-            *shared_connection(),
-            f"{user}@{host}",
-            verb,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
-
-
-def remote_any(hosts, verb, user="remote-control", timeout=20):
-    # ssh exits 255 when it can't connect (or log in), anything else is the
-    # forced command's own exit; only the former moves on to the next name.
-    # Raises the last TimeoutExpired if every name timed out.
-    result = timed_out = None
-    for host in hosts:
-        try:
-            result = remote(host, verb, user, timeout)
-        except subprocess.TimeoutExpired as error:
-            timed_out = error
-            continue
-        if result.returncode != 255:
-            return result
-    if result is None:
-        raise timed_out
-    return result
 
 
 def switch_state(show_output):
@@ -579,19 +508,17 @@ def track_switch(name, state, detail, run):
     return "failed", {"message": "the switch didn't start"}
 
 
-def local_switch():
-    if SWITCH_STATUS:
-        command = [SWITCH_STATUS]
-    else:
-        command = ["systemctl", "show", "--property=ActiveState,Result", "--value", SWITCH_ACTIONS["switch"]]
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode != 0:
-        return "unknown", None, None
-    return parse_switch(result.stdout)
+def snapshot(target):
+    body = host_client.request_json(target, "status")
+    if not isinstance(body, dict) or not isinstance(body.get("units"), dict):
+        raise ValueError("invalid host status")
+    host_info[target.get("machine")] = {
+        key: body.get(key) for key in ("generation", "uptime", "capabilities")
+    } | {"fetched_at": time.time()}
+    return body
 
 
-# This host's switch and unit states, which take spawning switch-status
-# (several processes) and systemctl to read: shared by requests less than
+# Share one local snapshot across requests less than
 # LOCAL_STATUS_TTL apart, since every open dashboard and bar polls on its own.
 # An action forgets it, so the page's quick re-reads after a button see what
 # it did. The lock also keeps track_switch() for this host on one thread.
@@ -608,21 +535,15 @@ def local_status():
             return cached["switch"], cached["units"]
         switch = {}
         local = [name for name, target in switchable.items() if not target["hosts"]]
-        if local:
-            reported = local_switch()
-            for name in local:
-                switch[name] = track_switch(name, *reported)
-        unit_states = {}
-        if local_units:
-            names = list(local_units)
-            # One state per line, in argument order; non-zero exit when any
-            # unit is inactive, which is not an error here.
-            result = subprocess.run(
-                ["systemctl", "is-active", *(local_units[name] for name in names)],
-                capture_output=True,
-                text=True,
-            )
-            unit_states = dict(zip(names, result.stdout.split()))
+        try:
+            report = snapshot({"hosts": []})
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            report = {}
+        reported = parse_switch(json.dumps(report.get("switch")))
+        for name in local:
+            switch[name] = track_switch(name, *reported)
+        unit_states = {name: report.get("units", {}).get(unit, "unknown")
+                       for name, unit in local_units.items()}
         cached.update(at=time.monotonic(), switch=switch, units=unit_states)
         return switch, unit_states
 
@@ -642,32 +563,6 @@ def forgetting_local_status(method):
     return wrapper
 
 
-def watch_switch(name):
-    # Polled over SSH only while a switch started from here hasn't been seen
-    # to end, and from startup until the host first answers, rather than on
-    # every status request: each poll is a login. Only while the host answers
-    # pings, so one that's off costs nothing.
-    target = switchable[name]
-    while True:
-        answered = False
-        if tile_state(name) == "up":
-            try:
-                result = remote_any(target["hosts"], "switch-status", target["user"])
-                if result.returncode == 0:
-                    answered = True
-                    state, detail = track_switch(name, *parse_switch(result.stdout))
-                    remote_switch[name] = state
-                    remote_switch_detail[name] = detail
-            except subprocess.TimeoutExpired:
-                pass
-        with switch_watchers_lock:
-            if answered and remote_switch[name] != "switching" and name not in pending_switch:
-                switch_watchers.discard(name)
-                collect_tags()
-                return
-        time.sleep(10 if answered else 30)
-
-
 def collect_tags():
     # The switch has exported its generation tag by now; tags.nix publishes
     # it. Also runs when a watcher started at startup first gets an answer,
@@ -677,60 +572,50 @@ def collect_tags():
         subprocess.run(["systemctl", "start", "--no-block", unit], capture_output=True)
 
 
-def start_switch_watch(name):
-    with switch_watchers_lock:
-        if name in switch_watchers:
-            return
-        switch_watchers.add(name)
-    spawn(watch_switch, name)
+def wake_watcher(name):
+    status_poke[machine_of[name]].set()
 
 
-def tailscale_backend(status_output):
-    try:
-        backend = json.loads(status_output)["BackendState"]
-    except (ValueError, KeyError, TypeError):
-        return "unknown"
-    # Anything but Running (Stopped, NeedsLogin, ...) is off as far as the
-    # button goes.
-    return "on" if backend == "Running" else "off"
-
-
-def watch_tailscale(name):
-    # One login per poll, so only while the host answers pings; it can also be
-    # toggled from its own desktop, which this is the only way to notice.
+def watch_host(machine, target):
+    switches = [n for n in remote_switch if machine_of[n] == machine]
+    tails = [n for n in tailscalable if machine_of[n] == machine]
+    services = {n: t["unit"] for n, t in remote_units.items() if machine_of[n] == machine}
+    poke = status_poke[machine]
+    legacy_until = 0
     while True:
-        if tile_state(name) == "up":
+        poke.clear()
+        report = {}
+        if probe_state[machine]["state"] == "up":
             try:
-                result = remote_any(
-                    tailscalable[name]["hosts"], "tailscale-status", tailscalable[name]["user"]
-                )
-                if result.returncode == 0:
-                    tailscale_state[name] = tailscale_backend(result.stdout)
-            except subprocess.TimeoutExpired:
+                if time.monotonic() >= legacy_until:
+                    try:
+                        report = snapshot(target)
+                    except ValueError as error:
+                        if "refused: status" not in str(error):
+                            raise
+                        legacy_until = time.monotonic() + 300
+                if not report:
+                    report = host_client.legacy_snapshot(target, switches, tails, services.values())
+            except (OSError, ValueError, subprocess.TimeoutExpired):
                 pass
-        else:
-            tailscale_state[name] = "unknown"
-        time.sleep(30)
-
-
-def watch_unit(name):
-    # One login per poll, so only while the host answers pings: often while
-    # the unit is changing state (Pluto takes minutes to start), rarely once
-    # it's settled. It can also be started there by hand.
-    target = remote_units[name]
-    while True:
-        if tile_state(name) == "up":
-            try:
-                result = remote_any(target["hosts"], f"status {target['unit']}", target["user"])
-                if result.returncode == 0 and result.stdout.strip():
-                    remote_unit_state[name] = result.stdout.strip()
-            except subprocess.TimeoutExpired:
-                pass
-        else:
-            remote_unit_state[name] = "unknown"
-        settling = remote_unit_state[name] in ("activating", "deactivating", "reloading")
-        remote_unit_poke[name].wait(5 if settling else 30)
-        remote_unit_poke[name].clear()
+        for name in tails:
+            backend = report.get("tailscale")
+            tailscale_state[name] = ("on" if backend == "Running" else "off") if backend else "unknown"
+        for name, unit in services.items():
+            remote_unit_state[name] = report.get("units", {}).get(unit, "unknown")
+        for name in switches:
+            if report.get("switch") is None:
+                continue
+            previous = remote_switch[name]
+            output = report["switch"]
+            parsed = parse_switch(output if isinstance(output, str) else json.dumps(output))
+            state, detail = track_switch(name, *parsed)
+            remote_switch[name], remote_switch_detail[name] = state, detail
+            if previous in ("unknown", "switching") and state in ("idle", "failed"):
+                collect_tags()
+        busy = any(remote_switch[n] == "switching" for n in switches)
+        settling = any(remote_unit_state[n] in ("activating", "deactivating", "reloading") for n in services)
+        poke.wait(5 if report and (busy or settling) else 30)
 
 
 def answering_errors(method):
@@ -757,15 +642,9 @@ def config_request(name, token=None, *, rebase=False):
     action = "config-rebase" if rebase else "config-push"
     command = "config-status" if token is None else f"{action} {token}"
     try:
-        if target["hosts"]:
-            if not ssh_key:
-                return 503, {"error": "No SSH key configured"}
-            result = remote_any(target["hosts"], command, target["user"], timeout=52)
-            if result.returncode:
-                return 502, {"error": "Host unavailable or missing config support. Check remote-control."}
-            body = json.loads(result.stdout)
-        else:
-            body = config_push.request(command)
+        if target["hosts"] and not ssh_key:
+            return 503, {"error": "No SSH key configured"}
+        body = host_client.request_json(target, command, timeout=52)
         if not isinstance(body, dict) or not ({"token", "pushed", "rebased", "error"} & body.keys()):
             raise ValueError
         return (409 if "error" in body else 200), body
@@ -781,15 +660,9 @@ def session_request(name, selection=None):
         return 400, {"error": "Invalid session"}
     command = "sessions" if selection is None else "session-ticket " + selection
     try:
-        if target["hosts"]:
-            if not ssh_key:
-                return 503, {"error": "No SSH key configured"}
-            result = remote_any(target["hosts"], command, target["user"], timeout=20)
-            if result.returncode:
-                raise ValueError
-            body = json.loads(result.stdout)
-        else:
-            body = agent_sessions.request(command)
+        if target["hosts"] and not ssh_key:
+            return 503, {"error": "No SSH key configured"}
+        body = host_client.request_json(target, command, timeout=20)
         if not isinstance(body, dict) or "error" in body:
             raise ValueError
         if selection is not None:
@@ -812,18 +685,10 @@ def process_request(name, action=None):
     if action is not None and not re.fullmatch(r"(TERM|KILL) [1-9][0-9]{0,6} [a-f0-9]{64}", action):
         return 400, {"error": "Invalid process action"}
     try:
-        if target["hosts"]:
-            if not ssh_key:
-                return 503, {"error": "No SSH key configured"}
-            verb = "processes" if action is None else "process-signal " + action
-            result = remote_any(target["hosts"], verb, target["user"], timeout=10)
-            if result.returncode:
-                return 502, {"error": "Host unavailable or missing process support. Check remote-control."}
-            body = json.loads(result.stdout)
-        elif action is None:
-            body = processes.snapshot()
-        else:
-            body = processes.request_signal(action.split())
+        verb = "processes" if action is None else "process-signal " + action
+        if target["hosts"] and not ssh_key:
+            return 503, {"error": "No SSH key configured"}
+        body = host_client.request_json(target, verb, timeout=10)
         if not isinstance(body, dict) or not ({"processes", "sent", "error"} & body.keys()):
             raise ValueError
         return (409 if "error" in body else 200), body
@@ -855,19 +720,12 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def host_action(self, target, verb, local_command):
-        # Runs `local_command` here when the target's `hosts` is empty, else
-        # `verb` over SSH on the first of them that connects. Replies, and
-        # returns the finished process if it worked, None otherwise.
-        hosts = target["hosts"]
-        if hosts and not ssh_key:
+    def host_action(self, target, verb):
+        if target["hosts"] and not ssh_key:
             self.reply(404)
             return None
         try:
-            if hosts:
-                result = remote_any(hosts, verb, target["user"])
-            else:
-                result = subprocess.run(local_command, capture_output=True, text=True)
+            result = host_client.request(target, verb)
         except subprocess.TimeoutExpired:
             self.reply(504, {"error": "ssh timed out"})
             return None
@@ -910,17 +768,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404)
             target = switchable[name]
             try:
-                if target["hosts"]:
-                    if not ssh_key:
-                        return self.reply(503, {"error": "no SSH key"})
-                    result = remote_any(target["hosts"], "switch-log", target["user"])
-                else:
-                    result = subprocess.run(
-                        ["journalctl", "--quiet", "--no-pager", "--boot",
-                         *(f"--unit={unit}" for unit in SWITCH_ACTIONS.values()),
-                         "--lines=300", "--output=short-iso"],
-                        capture_output=True, timeout=15,
-                    )
+                if target["hosts"] and not ssh_key:
+                    return self.reply(503, {"error": "no SSH key"})
+                result = host_client.request(target, "switch-log")
                 if result.returncode:
                     error = result.stderr
                     if isinstance(error, bytes):
@@ -967,6 +817,7 @@ class Handler(BaseHTTPRequestHandler):
                 "tiles": states,
                 "switch": switch,
                 "switch_detail": switch_detail,
+                "hosts": {name: host_info.get(target.get("machine")) for name, target in switchable.items()},
                 "tailscale": tailscale_state,
                 "ping": {name: probe_state[machine]["rtt"] for name, machine in machine_of.items()},
                 # Wake tiles: whether the machine answers on the LAN, where
@@ -999,64 +850,38 @@ class Handler(BaseHTTPRequestHandler):
             hurry_probe(name)
             return self.reply(202, {"ok": True})
         if action == "poweroff" and wakeable.get(name, {}).get("poweroff") and ssh_key:
-            try:
-                result = remote(wakeable[name]["host"], "poweroff", wakeable[name]["user"])
-            except subprocess.TimeoutExpired:
-                return self.reply(504, {"error": "ssh timed out"})
-            if result.returncode != 0:
-                return self.reply(500, {"error": result.stderr.strip()})
-            hurry_probe(name)
-            return self.reply(202, {"ok": True})
+            wake = wakeable[name]
+            if self.host_action({"hosts": [wake["host"]], "user": wake["user"]}, "poweroff"):
+                hurry_probe(name)
+            return
         if action == "reboot" and name in rebootable:
             # --no-block so the reply makes it back through nginx before
             # shutdown stops it; polkit allows ignoring inhibitors.
-            if self.host_action(
-                rebootable[name],
-                "reboot",
-                ["systemctl", "--no-block", "--check-inhibitors=no", "reboot"],
-            ):
+            if self.host_action(rebootable[name], "reboot"):
                 hurry_probe(name)
             return
         if action in SWITCH_ACTIONS and name in switchable:
             target = switchable[name]
-            # The remote verb prints the status before the start itself.
-            before = ""
-            if not target["hosts"] and SWITCH_STATUS:
-                before = subprocess.run([SWITCH_STATUS], capture_output=True, text=True).stdout
-            started = self.host_action(
-                target, action, ["systemctl", "--no-block", "start", SWITCH_ACTIONS[action]]
-            )
+            started = self.host_action(target, action)
             if started:
-                begin_switch(name, started.stdout if target["hosts"] else before)
+                begin_switch(name, started.stdout)
                 if target["hosts"]:
                     remote_switch[name] = "switching"
                     remote_switch_detail[name] = None
-                    start_switch_watch(name)
+                    wake_watcher(name)
             return
         if action in ("tailscale-on", "tailscale-off") and name in tailscalable:
-            if self.host_action(tailscalable[name], action, None):
+            if self.host_action(tailscalable[name], action):
                 # The next poll confirms it, but the page wants it sooner.
+                wake_watcher(name)
                 tailscale_state[name] = "on" if action == "tailscale-on" else "off"
             return
         if action not in ACTIONS or name not in units:
             return self.reply(404)
-        if name in remote_units:
-            target = remote_units[name]
-            if self.host_action(target, f"{action} {target['unit']}", None):
-                # The watcher confirms it, but the page wants it sooner.
-                remote_unit_state[name] = "deactivating" if action == "stop" else "activating"
-                remote_unit_poke[name].set()
-            return
-        # --no-block: slow stops (Minecraft saving the world) would otherwise
-        # hold the request open; the page polls the state instead.
-        result = subprocess.run(
-            ["systemctl", "--no-block", action, local_units[name]],
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            return self.reply(500, {"error": result.stderr.strip()})
-        self.reply(202, {"ok": True})
+        target = units[name]
+        if self.host_action(target, f"{action} {target['unit']}") and target["hosts"]:
+            remote_unit_state[name] = "deactivating" if action == "stop" else "activating"
+            wake_watcher(name)
 
     def log_message(self, format, *args):
         sys.stderr.write("%s\n" % (format % args))
@@ -1086,7 +911,7 @@ if "pages" in config:
         config["pages"],
         state_directory,
         Path(os.environ.get("RUNTIME_DIRECTORY", state_directory)),
-        remote_any if ssh_key else None,
+        host_client.request,
         os.environ.get("SVCCTL_SNMP_CONF"),
     )
     host_pages.start(spawn)
@@ -1096,10 +921,6 @@ for machine in machines:
 for name, target in port_targets.items():
     spawn(watch_ports, name, target)
 if ssh_key:
-    for name in remote_switch:
-        start_switch_watch(name)
-    for name in tailscalable:
-        spawn(watch_tailscale, name)
-    for name in remote_units:
-        spawn(watch_unit, name)
+    for machine, target in remote_targets.items():
+        spawn(watch_host, machine, target)
 make_server(listen).serve_forever()

@@ -3,7 +3,7 @@ which serves it at /api/hosts/. Read-only; the pages' switch button is
 svcctl's own.
 configure() takes svcctl's `pages` section: `hosts` maps host names to
 {tile, hosts, user, switch, mdns, tailnet}. With `hosts` empty the host is
-this one and `host_report` runs here; otherwise it runs there, through the
+this one and hostctl runs here; otherwise it runs there, through the
 remote-control forced command (services/remote-control.nix), over svcctl's
 SSH login, which tries each name in `hosts` until one connects. Reports are
 cached in svcctl's state directory, so a page shows the last one while its
@@ -38,9 +38,7 @@ REPORT_TIMEOUT = 60
 hosts = {}
 eval_file = None
 state_dir = reports_dir = diffs_dir = snmp_dir = None
-host_report = None
-# svcctl's remote_any(), None without an SSH key.
-run_remote = None
+request_host = None
 # Host -> its last resolved LAN address.
 lan_addresses = {}
 # Host -> {report, fetched_at, attempted_at, error, refreshing, boot_at}.
@@ -55,13 +53,12 @@ comparison_lock = threading.Lock()
 comparison_locks = weakref.WeakValueDictionary()
 
 
-def configure(pages, state_directory, runtime_directory, remote, snmp_conf):
+def configure(pages, state_directory, runtime_directory, request, snmp_conf):
     global hosts, eval_file, state_dir, reports_dir, diffs_dir, snmp_dir
-    global host_report, run_remote, lan_addresses, state, pokes
+    global request_host, lan_addresses, state, pokes
     hosts = pages["hosts"]
     eval_file = Path(pages["eval_file"])
-    host_report = pages["host_report"]
-    run_remote = remote
+    request_host = request
     state_dir = state_directory
     reports_dir = state_dir / "reports"
     diffs_dir = state_dir / "diffs"
@@ -148,16 +145,7 @@ def run_report(host, *args):
     # host-report's output, raising RuntimeError with the reason it failed.
     target = hosts[host]
     try:
-        if not target["hosts"]:
-            result = subprocess.run(
-                [host_report, *args], capture_output=True, text=True, timeout=REPORT_TIMEOUT
-            )
-        elif run_remote is None:
-            raise RuntimeError("no SSH key")
-        else:
-            result = run_remote(
-                target["hosts"], " ".join(args), target["user"], timeout=REPORT_TIMEOUT
-            )
+        result = request_host(target, " ".join(args), timeout=REPORT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RuntimeError("timed out")
     if result.returncode != 0:

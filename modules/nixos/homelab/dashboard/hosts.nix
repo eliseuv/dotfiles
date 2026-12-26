@@ -100,13 +100,6 @@ let
     "host.css" = ./host-page/host.css;
   };
 
-  hostReport = lib.getExe (
-    import ../../services/_host-report.nix {
-      inherit pkgs;
-      inherit (config.my.services.dotfilesSwitch) revisionsDir;
-    }
-  );
-
   # Writes {rev, checked_at, evaluated_at, hosts: {<host>: {path} | {error}}}.
   # Skips evaluating when neither master nor the hosts changed.
   evaluate = pkgs.writeShellScript "dotfiles-eval" ''
@@ -180,7 +173,6 @@ in
     homelab.svcctl.hostPages = {
       hosts = pages // snmpHosts;
       eval_file = evalFile;
-      host_report = hostReport;
     };
 
     sops.secrets = lib.genAttrs snmpSecrets (_: {

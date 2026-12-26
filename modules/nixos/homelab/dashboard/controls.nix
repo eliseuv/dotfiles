@@ -300,9 +300,8 @@ let
     fileset = lib.fileset.unions [
       ./switches.json
       ./svcctl.py
+      ./host_client.py
       ./host_pages.py
-      ./processes.py
-      ./config_push.py
       ./agent_sessions.py
     ];
   };
@@ -469,13 +468,6 @@ in
         pkgs.openssh
       ];
       environment.SVCCTL_HOSTCTL = "${hostctl}/bin/hostctl";
-      # For this host's own switch tile; remote ones run it over SSH.
-      environment.SVCCTL_SWITCH_STATUS = lib.getExe (
-        import ../../services/_switch-status.nix {
-          inherit pkgs;
-          systemd = config.systemd.package;
-        }
-      );
       serviceConfig = {
         ExecStart = lib.concatStringsSep " " (
           [

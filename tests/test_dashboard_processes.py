@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 
 from test_dashboard_hosts import definitions
 
-processes = definitions("svcctl.py")["processes"]
+import processes
 
 
 class Processes(TestCase):
@@ -144,14 +144,14 @@ class ProcessApi(TestCase):
     def setUp(self):
         self.ns = definitions("svcctl.py")
         self.remote = Mock(
-            return_value=subprocess.CompletedProcess([], 0, '{"processes":[]}', "")
+            return_value={"processes":[]}
         )
         self.ns.update(
             switchable={
                 "Remote": {"hosts": ["host"], "user": "remote-control"},
                 "Local": {"hosts": []},
             },
-            remote_any=self.remote,
+            host_client=Mock(request_json=self.remote),
             ssh_key="key",
             forget_local_status=Mock(),
         )
@@ -162,7 +162,7 @@ class ProcessApi(TestCase):
         self.handler.path = "/api/svc/processes/Remote"
         self.ns["Handler"].do_GET(self.handler)
         self.remote.assert_called_once_with(
-            ["host"], "processes", "remote-control", timeout=10
+            self.ns["switchable"]["Remote"], "processes", timeout=10
         )
         self.remote.reset_mock()
         self.handler.guarded.return_value = False
@@ -173,7 +173,7 @@ class ProcessApi(TestCase):
         self.handler.guarded.return_value = True
         self.ns["Handler"].do_POST(self.handler)
         self.remote.assert_called_once_with(
-            ["host"], "process-signal TERM 23 " + "a" * 64, "remote-control", timeout=10
+            self.ns["switchable"]["Remote"], "process-signal TERM 23 " + "a" * 64, timeout=10
         )
 
     def test_bad_requests(self):
@@ -186,10 +186,6 @@ class ProcessApi(TestCase):
         self.assertEqual(request("Remote")[0], 504)
 
     def test_local_action(self):
-        with patch.object(
-            processes, "request_signal", return_value={"error": "Process changed"}
-        ) as send:
-            self.assertEqual(
-                self.ns["process_request"]("Local", "KILL 42 " + "c" * 64)[0], 409
-            )
-            send.assert_called_once_with(["KILL", "42", "c" * 64])
+        self.remote.return_value = {"error": "Process changed"}
+        self.assertEqual(self.ns["process_request"]("Local", "KILL 42 " + "c" * 64)[0], 409)
+        self.remote.assert_called_once_with({"hosts": []}, "process-signal KILL 42 " + "c" * 64, timeout=10)

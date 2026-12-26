@@ -25,7 +25,7 @@ def definitions(name):
     tree.body = [node for node in tree.body if isinstance(
         node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))
         or (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-            and node.targets[0].id in {"SWITCH_UNIT", "HOME_SWITCH_UNIT", "TEST_UNIT", "SWITCH_ACTIONS"})]
+            and node.targets[0].id in {"SWITCH_ACTIONS"})]
     namespace = {"__file__": str(DASHBOARD / name)}
     exec(compile(tree, name, "exec"), namespace)
     return namespace
@@ -107,18 +107,17 @@ class ComparisonTests(unittest.TestCase):
         ns = definitions("host_pages.py")
         remote = Mock(return_value=subprocess.CompletedProcess([], 0, '{"generations": []}', ""))
         ns.update(hosts={"host": {"hosts": ["host.tailnet", "host.local"], "user": "remote-control"}},
-                  run_remote=remote, REPORT_TIMEOUT=60)
+                  request_host=remote, REPORT_TIMEOUT=60)
         self.assertEqual(ns["run_report"]("host", "generations"), {"generations": []})
-        remote.assert_called_once_with(["host.tailnet", "host.local"], "generations",
-                                       "remote-control", timeout=60)
-        ns["run_remote"] = None
+        remote.assert_called_once_with(ns["hosts"]["host"], "generations", timeout=60)
+        remote.side_effect = RuntimeError("no SSH key")
         with self.assertRaisesRegex(RuntimeError, "no SSH key"):
             ns["run_report"]("host", "generations")
 
 
 class RemoteLoginTests(unittest.TestCase):
     def setUp(self):
-        self.ns = definitions("svcctl.py")
+        self.ns = definitions("host_client.py")
         self.run = Mock()
         self.ns.update(
             ssh_key="test-key",
@@ -149,6 +148,23 @@ class RemoteLoginTests(unittest.TestCase):
         with unittest.mock.patch.dict("os.environ", clear=True):
             self.ns["remote"]("host", "status x")
         self.assertFalse(any("Control" in arg for arg in self.run.call_args.args[0]))
+
+    def test_mutations_do_not_repeat_after_uncertain_delivery(self):
+        for verb in ("upgrade", "config-rebase token", "process-signal TERM 1 token"):
+            self.run.reset_mock()
+            self.run.side_effect = subprocess.TimeoutExpired("ssh", 20)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                self.ns["remote_any"](["a", "b"], verb)
+            self.run.assert_called_once()
+            self.run.reset_mock(side_effect=True)
+            self.run.return_value = subprocess.CompletedProcess([], 255, "", "Connection closed")
+            self.ns["remote_any"](["a", "b"], verb)
+            self.run.assert_called_once()
+
+    def test_preconnect_failure_allows_address_fallback(self):
+        self.run.side_effect = [subprocess.CompletedProcess([], 255, "", "ssh: connect to host a: refused"),
+                                subprocess.CompletedProcess([], 0, "ok", "")]
+        self.assertEqual(self.ns["remote_any"](["a", "b"], "upgrade").stdout, "ok")
 
     def test_every_name_timing_out_raises(self):
         self.run.side_effect = subprocess.TimeoutExpired("ssh", 20)
@@ -186,10 +202,9 @@ class SwitchLogTests(unittest.TestCase):
     def setUp(self):
         self.ns = definitions("svcctl.py")
         self.run = Mock(return_value=subprocess.CompletedProcess([], 0, b"build output", b""))
-        self.remote = Mock(return_value=subprocess.CompletedProcess([], 0, "remote output", ""))
         self.ns.update(
             switchable={"Local": {"hosts": []}, "Remote": {"hosts": ["remote"], "user": "remote-control"}},
-            ssh_key="test-key", remote_any=self.remote,
+            ssh_key="test-key", host_client=types.SimpleNamespace(request=self.run),
             subprocess=types.SimpleNamespace(run=self.run, TimeoutExpired=subprocess.TimeoutExpired),
         )
 
@@ -199,18 +214,12 @@ class SwitchLogTests(unittest.TestCase):
         self.ns["Handler"].do_GET(handler)
         return handler.reply
 
-    def test_local_fixed_unit_and_remote_verb(self):
+    def test_local_and_remote_use_same_verb(self):
         reply = self.request("Local")
         self.assertEqual(reply.call_args.args[1]["output"], "build output")
-        command = self.run.call_args.args[0]
-        self.assertIn("--unit=dotfiles-switch.service", command)
-        self.assertIn("--unit=dotfiles-home-switch.service", command)
-        self.assertIn("--unit=dotfiles-system-test.service", command)
-        self.assertIn("--unit=dotfiles-upgrade.service", command)
-        self.assertIn("--lines=300", command)
-        self.assertIn("--boot", command)
+        self.run.assert_called_once_with({"hosts": []}, "switch-log")
         self.request("Remote")
-        self.remote.assert_called_once_with(["remote"], "switch-log", "remote-control")
+        self.run.assert_called_with(self.ns["switchable"]["Remote"], "switch-log")
 
     def test_bound_output(self):
         self.run.return_value.stdout = b"x" * (256 * 1024 + 100)
@@ -225,7 +234,8 @@ class SwitchLogTests(unittest.TestCase):
         self.assertEqual(self.request("Local").call_args.args[0], 502)
         self.run.side_effect = subprocess.TimeoutExpired("journalctl", 15)
         self.assertEqual(self.request("Local").call_args.args[0], 504)
-        self.remote.return_value = subprocess.CompletedProcess([], 1, "", "remote-control: refused")
+        self.run.side_effect = None
+        self.run.return_value = subprocess.CompletedProcess([], 1, "", "remote-control: refused")
         self.assertEqual(self.request("Remote").call_args.args[0], 502)
 
 
@@ -235,8 +245,8 @@ class SwitchStartTests(unittest.TestCase):
         self.watched = []
         self.ns.update(
             switchable={"Local": {"hosts": []}, "Remote": {"hosts": ["remote"], "user": "remote-control"}},
-            SWITCH_STATUS=None, pending_switch={}, remote_switch={}, remote_switch_detail={},
-            start_switch_watch=self.watched.append, forget_local_status=Mock(),
+            pending_switch={}, remote_switch={}, remote_switch_detail={},
+            wake_watcher=self.watched.append, forget_local_status=Mock(),
             time=types.SimpleNamespace(monotonic=lambda: 0.0),
         )
 
@@ -249,9 +259,9 @@ class SwitchStartTests(unittest.TestCase):
 
     def test_home_switch_remote_verb_and_tracking(self):
         handler = self.post("home-switch", "Remote")
-        target, verb, local = handler.host_action.call_args.args
+        target, verb = handler.host_action.call_args.args
         self.assertEqual(verb, "home-switch")
-        self.assertEqual(local, ["systemctl", "--no-block", "start", "dotfiles-home-switch.service"])
+        self.assertEqual(target["hosts"], ["remote"])
         self.assertEqual(self.ns["remote_switch"]["Remote"], "switching")
         self.assertIn("Remote", self.ns["pending_switch"])
         self.assertEqual(self.watched, ["Remote"])
@@ -259,23 +269,20 @@ class SwitchStartTests(unittest.TestCase):
     def test_system_test_local_and_remote(self):
         for name in ("Local", "Remote"):
             handler = self.post("system-test", name)
-            self.assertEqual(handler.host_action.call_args.args[1:],
-                             ("system-test", ["systemctl", "--no-block", "start", "dotfiles-system-test.service"]))
+            self.assertEqual(handler.host_action.call_args.args[1], "system-test")
             self.assertIn(name, self.ns["pending_switch"])
         self.assertEqual(self.watched, ["Remote"])
 
     def test_full_upgrade_local_and_remote(self):
         for name in ("Local", "Remote"):
             handler = self.post("upgrade", name)
-            self.assertEqual(handler.host_action.call_args.args[1:],
-                             ("upgrade", ["systemctl", "--no-block", "start", "dotfiles-upgrade.service"]))
+            self.assertEqual(handler.host_action.call_args.args[1], "upgrade")
             self.assertIn(name, self.ns["pending_switch"])
         self.assertEqual(self.watched, ["Remote"])
 
     def test_full_switch_unchanged(self):
         handler = self.post("switch", "Local")
-        self.assertEqual(handler.host_action.call_args.args[1:],
-                         ("switch", ["systemctl", "--no-block", "start", "dotfiles-switch.service"]))
+        self.assertEqual(handler.host_action.call_args.args[1], "switch")
         self.assertEqual(self.watched, [])
 
 
@@ -283,11 +290,14 @@ class LocalStatusTests(unittest.TestCase):
     def setUp(self):
         self.ns = definitions("svcctl.py")
         self.clock = [100.0]
-        self.run = Mock(return_value=subprocess.CompletedProcess([], 3, "active\ninactive\n", ""))
+        self.run = Mock(return_value={
+            "switch": {"ActiveState": "inactive"},
+            "units": {"a.service": "active", "b.service": "inactive"},
+        })
         self.ns.update(
             switchable={"Here": {"hosts": []}, "There": {"hosts": ["there"]}},
             local_units={"A": "a.service", "B": "b.service"},
-            local_switch=Mock(return_value=("idle", None, "run")),
+            snapshot=self.run,
             track_switch=lambda name, state, detail, run: (state, detail),
             local_status_lock=threading.Lock(), LOCAL_STATUS_TTL=3,
             local_status_cache={"at": None, "switch": {}, "units": {}},
@@ -306,7 +316,7 @@ class LocalStatusTests(unittest.TestCase):
         self.clock[0] += 3
         self.ns["local_status"]()
         self.assertEqual(self.run.call_count, 3)
-        self.assertEqual(self.ns["local_switch"].call_count, 3)
+        self.run.assert_called_with({"hosts": []})
 
     def test_post_forgets_even_when_it_fails(self):
         forget = self.ns["forget_local_status"] = Mock()
@@ -450,7 +460,7 @@ class ProbePacingTests(unittest.TestCase):
             if len(self.waits) == len(self.states):
                 raise Stop
         self.ns.update(
-            machines={"m": {}}, machine_of={"Tile": "m"}, probe_state={},
+            machines={"m": {}}, machine_of={"Tile": "m"}, probe_state={"m": {"state": "unknown"}}, status_poke={},
             probe_once=lambda machine: {"state": self.states[len(self.waits)]},
             probe_hurry_until={"m": 0.0}, probe_poke={"m": Mock(wait=wait)},
             PROBE_INTERVAL=5, PROBE_DOWN_INTERVAL=30, PROBE_HURRY=180,
@@ -501,7 +511,7 @@ class ConfigTests(unittest.TestCase):
         del bad["tailnet"]
         self.assertEqual(ns["config_problems"](bad), [
             "no `tailnet` section", "reboot.Here: no user", "reboot.Here: machine here has no probe",
-            "pages: no eval_file", "pages: no host_report", "pages.hosts.h: no hosts, switch, user"])
+            "pages: no eval_file", "pages.hosts.h: no hosts, switch, user"])
 
 
 class ListenTests(unittest.TestCase):

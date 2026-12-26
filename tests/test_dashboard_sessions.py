@@ -90,17 +90,17 @@ class Launch(TestCase):
 
     def test_authorized_targets_and_fixed_remote_commands(self):
         ns = definitions("svcctl.py")
-        remote = Mock(return_value=Mock(returncode=0, stdout='{"services": {}, "sessions": []}'))
+        remote = Mock(return_value={"services": {}, "sessions": []})
         ns.update(switchable={"host": {"hosts": ["test"], "user": "remote-control"}},
-                  ssh_key=True, remote_any=remote)
+                  ssh_key=True, host_client=Mock(request_json=remote))
         request = ns["session_request"]
         self.assertEqual(request("unknown")[0], 404)
         self.assertEqual(request("host", f"claude {SESSION}; exit")[0], 400)
         remote.assert_not_called()
         self.assertEqual(request("host")[0], 200)
         self.assertEqual(remote.call_args.args[1], "sessions")
-        remote.return_value.stdout = json.dumps({"ticket": "a" * 64})
+        remote.return_value = {"ticket": "a" * 64}
         self.assertEqual(request("host", "codex " + SESSION)[0], 200)
         self.assertEqual(remote.call_args.args[1], "session-ticket codex " + SESSION)
-        remote.return_value.stdout = "{}"
+        remote.return_value = {}
         self.assertEqual(request("host", "codex " + SESSION)[0], 502)

@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from test_dashboard_hosts import definitions
 
-config = definitions("svcctl.py")["config_push"]
+import config_push as config
 
 
 class ConfigPush(TestCase):
@@ -314,10 +314,10 @@ class ConfigPush(TestCase):
     def test_remote_guard_and_fixed_verbs(self):
         ns = definitions("svcctl.py")
         remote = Mock(
-            return_value=subprocess.CompletedProcess([], 0, '{"token":"t"}', "")
+            return_value={"token":"t"}
         )
         ns.update(
-            remote_any=remote,
+            host_client=Mock(request_json=remote),
             ssh_key="key",
             forget_local_status=Mock(),
             switchable={"Host": {"hosts": ["host"], "user": "remote-control"}},
@@ -335,7 +335,7 @@ class ConfigPush(TestCase):
         ns["Handler"].do_POST(handler)
         self.assertEqual(remote.call_args.args[1], "config-push " + "a" * 64)
         handler.path = "/api/svc/config/Host/rebase/" + "b" * 64
-        remote.return_value = subprocess.CompletedProcess([], 0, '{"rebased":"rev"}', "")
+        remote.return_value = {"rebased":"rev"}
         ns["Handler"].do_POST(handler)
         self.assertEqual(remote.call_args.args[1], "config-rebase " + "b" * 64)
         handler.reply.assert_called_with(200, {"rebased": "rev"})
