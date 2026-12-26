@@ -94,6 +94,22 @@
           </div>
         </dialog>
       </section>
+      <div data-view="overview">
+        <section class="card" id="switch-panel" hidden>
+          <h2>Controls</h2>
+          <div class="actions">
+            <button id="switch" type="button">Full switch</button>
+            <button id="system-test" type="button">System test</button>
+            <button id="home-switch" type="button">Home only</button>
+          </div>
+          <details id="switch-output">
+            <summary>Recent switch output</summary>
+            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
+            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
+            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
+          </details>
+        </section>
+      </div>
       <section id="activity" class="card" aria-label="Update activity" hidden>
         <div id="switch-status" role="status" aria-atomic="true">
           <h2 id="outcome">Checking update status…</h2>
@@ -126,20 +142,6 @@
             <p id="push-result" role="status"></p>
             <section id="commit-tree" aria-label="Commit history" hidden></section>
           </div>
-        </section>
-        <section class="card" id="switch-panel" hidden>
-          <h2>System and home</h2>
-          <div class="actions">
-            <button id="switch" type="button">Full switch</button>
-            <button id="system-test" type="button">System test</button>
-            <button id="home-switch" type="button">Home only</button>
-          </div>
-          <details id="switch-output">
-            <summary>Recent switch output</summary>
-            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
-            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
-            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
-          </details>
         </section>
       </div>
       <section class="card" data-view="history" hidden>
