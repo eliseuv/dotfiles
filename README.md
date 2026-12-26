@@ -359,7 +359,7 @@ The usual `ar` picker still works.
 
 Open **Manage → Processes** on an online NixOS host tile over Tailscale and
 sign in with the dashboard login. If the host goes offline, the view returns
-to **Overview**. Use **Change host** to move between machines. The existing
+to **Updates**. Use **Change host** to move between machines. The existing
 **Tasks** panel still shows Wheatley's usage by service.
 
 The process view samples every three seconds while visible. CPU needs two
@@ -396,7 +396,7 @@ below the update stages to read the journal. For a successful run, open
 **Details** first. Active runs, failures and failed pushes stay expanded.
 If the request itself fails or the outcome is unknown, refresh before retrying.
 
-**Overview** uses the commit graph to show where the running generation
+**Updates** uses the commit graph to show where the running generation
 sits relative to local master and live origin/master. Expand tracked edits
 to review the files before committing them as WIP. **Check remote**
 refreshes the Git comparison, including ahead and behind counts and missing
