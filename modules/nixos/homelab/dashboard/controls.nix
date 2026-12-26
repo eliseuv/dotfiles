@@ -173,6 +173,12 @@ let
     capability: lib.any (service: (machine service).local) (lib.attrValues (tilesWith capability));
   canRebootHere = actsHere "reboot";
   canSwitchHere = actsHere "switch";
+  hostctl = import ../../services/_hostctl.nix {
+    inherit config lib pkgs;
+    units = localUnits;
+    reboot = canRebootHere;
+    switch = canSwitchHere;
+  };
 
   # Tile name -> {hosts, ports, machine}; `hosts` empty for this host.
   portTargets = lib.mapAttrs' (
@@ -449,6 +455,7 @@ in
       };
     };
 
+    environment.systemPackages = [ hostctl ];
     systemd.services.svcctl = {
       description = "Dashboard service controls";
       # Started at boot rather than on the first request: its pollers keep
@@ -461,6 +468,7 @@ in
         pkgs.iputils
         pkgs.openssh
       ];
+      environment.SVCCTL_HOSTCTL = "${hostctl}/bin/hostctl";
       # For this host's own switch tile; remote ones run it over SSH.
       environment.SVCCTL_SWITCH_STATUS = lib.getExe (
         import ../../services/_switch-status.nix {

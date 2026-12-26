@@ -21,7 +21,6 @@ let
   services = config.my.services;
   # Public half of the `svcctl/poweroff-ssh-key` secret in secrets/hosts/wheatley.yaml.
   svcctlKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBkYyj2vQNoL702tMIZPdaLAXt6qNA9loALCYKBij9Sx svcctl@wheatley";
-  systemctl = "${config.systemd.package}/bin/systemctl";
   switches = import ./_switches.nix;
   enabled =
     services.remotePowerOff.enable
@@ -29,27 +28,6 @@ let
     || services.remoteTailscale.enable
     || services.remoteUnits != [ ];
   tailscale = lib.getExe config.services.tailscale.package;
-  hostReport = lib.getExe (
-    import ./_host-report.nix {
-      inherit pkgs;
-      inherit (services.dotfilesSwitch) revisionsDir;
-    }
-  );
-  switchStatus = lib.getExe (
-    import ./_switch-status.nix {
-      inherit pkgs;
-      systemd = config.systemd.package;
-    }
-  );
-  exportedTags = pkgs.writeShellScript "remote-control-tags" ''
-    set -euo pipefail
-    shopt -s nullglob
-    for file in ${services.dotfilesSwitch.tagsDir}/*; do
-      [[ $file == *.new ]] && continue
-      ${lib.getExe pkgs.jq} --null-input --arg name "$(basename "$file")" --rawfile object "$file" \
-        '{$name, $object}'
-    done | ${lib.getExe pkgs.jq} --slurp .
-  '';
   # The tailscale CLI only obeys its operator, the primary user (see
   # services/tailscale.nix), so these root units run it on remote-control's
   # behalf; polkit lets that user start them and nothing else.
@@ -58,80 +36,24 @@ let
     down = "remote-tailscale-down.service";
   };
 
+  hostctl = import ./_hostctl.nix {
+    inherit config lib pkgs;
+    tailscaleUnits = lib.optionalAttrs services.remoteTailscale.enable tailscaleUnits;
+    units = services.remoteUnits;
+    reboot = services.remotePowerOff.enable;
+    poweroff = services.remotePowerOff.enable;
+    switch = services.dotfilesSwitch.enable;
+  };
   dispatch = pkgs.writeShellScript "remote-control" ''
-    case "''${SSH_ORIGINAL_COMMAND:-}" in
-    ${lib.optionalString services.remotePowerOff.enable ''
-      poweroff) exec ${systemctl} --no-block --check-inhibitors=no poweroff ;;
-      reboot) exec ${systemctl} --no-block --check-inhibitors=no reboot ;;
-    ''}
-    ${lib.optionalString services.dotfilesSwitch.enable ''
-      # The status before this run, so the dashboard can tell the last run
-      # from the one this starts.
-      ${lib.concatMapStrings (op: ''
-        ${op.action})
-          ${switchStatus}
-          exec ${systemctl} start --no-block ${op.unit}.service
-          ;;
-      '') (lib.attrValues switches.operations)}
-      config-status|config-push\ *|config-rebase\ *)
-        if [[ $SSH_ORIGINAL_COMMAND == config-status || $SSH_ORIGINAL_COMMAND =~ ^config-(push|rebase)\ [a-f0-9]{64}$ ]]; then
-          exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/config_push.py} "$SSH_ORIGINAL_COMMAND"
-        fi
-        exit 1
-        ;;
-      sessions|session-ticket\ *)
-        if [[ $SSH_ORIGINAL_COMMAND == sessions || $SSH_ORIGINAL_COMMAND =~ ^session-ticket\ (codex|claude)\ [a-f0-9-]{36}$ ]]; then
-          exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/agent_sessions.py} "$SSH_ORIGINAL_COMMAND"
-        fi
-        exit 1
-        ;;
-      processes) exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/processes.py} processes ;;
-      process-signal\ *)
-        if [[ $SSH_ORIGINAL_COMMAND =~ ^process-signal\ (TERM|KILL)\ ([1-9][0-9]{0,6})\ ([a-f0-9]{64})$ ]]; then
-          exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/processes.py} process-signal "''${BASH_REMATCH[@]:1}"
-        fi
-        exit 1
-        ;;
-      switch-status) exec ${switchStatus} ;;
-      switch-log) exec ${config.systemd.package}/bin/journalctl --quiet --no-pager --boot ${
-        lib.concatMapStringsSep " " (unit: "--unit=${unit}") switches.services
-      } --lines=300 --output=short-iso ;;
-      compare\ *)
-        if [[ $SSH_ORIGINAL_COMMAND =~ ^compare\ ([0-9]+)\ ([0-9]+)$ ]]; then
-          exec ${hostReport} compare "''${BASH_REMATCH[1]}" "''${BASH_REMATCH[2]}"
-        fi
-        exit 1
-        ;;
-      generations) exec ${hostReport} generations ;;
-      # The generation tags dotfiles-switch exported, as
-      # [{name, object}] with each raw tag object, for the dashboard host to
-      # publish.
-      tags) exec ${exportedTags} ;;
-      # host-report checks the number itself.
-      diff\ *) exec ${hostReport} diff "''${SSH_ORIGINAL_COMMAND#diff }" ;;
-    ''}
-    ${lib.optionalString services.remoteTailscale.enable ''
-      tailscale-on) exec ${systemctl} start --no-block ${tailscaleUnits.up} ;;
-      tailscale-off) exec ${systemctl} start --no-block ${tailscaleUnits.down} ;;
-      tailscale-status) exec ${tailscale} status --json --peers=false ;;
-    ''}
-    ${lib.concatMapStrings (unit: ''
-      ${lib.escapeShellArg "start ${unit}"}) exec ${systemctl} start --no-block ${unit} ;;
-      ${lib.escapeShellArg "stop ${unit}"}) exec ${systemctl} stop --no-block ${unit} ;;
-      ${lib.escapeShellArg "restart ${unit}"}) exec ${systemctl} restart --no-block ${unit} ;;
-      # is-active exits non-zero for anything but active; the state is the answer.
-      ${lib.escapeShellArg "status ${unit}"}) ${systemctl} is-active ${unit}; exit 0 ;;
-    '') services.remoteUnits}
-    *)
-      echo "remote-control: refused: ''${SSH_ORIGINAL_COMMAND:-<none>}" >&2
-      exit 1
-      ;;
-    esac
+    exec ${hostctl}/bin/hostctl "''${SSH_ORIGINAL_COMMAND:-}"
   '';
+
 in
 {
 
   config = lib.mkIf enabled {
+
+    environment.systemPackages = lib.optional (!config.my.homelab.enable) hostctl;
 
     # sshd runs the forced command through the login shell, so this user needs
     # a real one; `restrict` and the forced command are what keep it inert.
