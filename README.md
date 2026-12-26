@@ -385,6 +385,11 @@ opens another machine in the same view. On phones, swipe the tab strip
 sideways to reach more views. Review switch and push actions in the
 confirmation sheet at the bottom of the screen.
 
+**Offline** means the dashboard can’t reach the host. It may be powered off
+or disconnected. Live controls return automatically when NixOS is reachable.
+You can still browse cached generation history and previously fetched
+comparisons. Windows and unavailable status checks have separate notices.
+
 The tile and host page show the latest update result separately from the
 comparison with master. Success requires confirmation from the host. A failed
 update shows the stage and reported reason when available. Open **Updates**

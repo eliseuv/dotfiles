@@ -366,6 +366,15 @@ body:has(#confirmation[open]) { overflow: hidden; }
 #activity.compact #activity-details { grid-column: 1 / -1; margin: 0 0 0.5rem; }
 #activity.compact #outcome { font-size: 1.15rem; }
 #stages { margin-top: 0.85rem; }
+#availability {
+  --accent: rgb(var(--portal-orange));
+  border-left: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--card-bg));
+}
+#availability[data-state=down] { --accent: rgb(var(--red)); }
+#availability h2 { color: var(--accent); font-size: 1.5rem; }
+#availability p { margin-top: 0.35rem; }
+
 #activity {
   --accent: var(--muted);
   border-left: 4px solid var(--accent);

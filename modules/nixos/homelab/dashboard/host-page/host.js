@@ -103,12 +103,8 @@
         const first = data === null;
         data = next;
         render();
-        document.getElementById("load-status").textContent = data.refreshing
-          ? "Refreshing…" : data.report ? `${data.error ? "Cached report" : "Reported"} ${ago(data.fetched_at)}` : "No report yet";
-        if (first) {
-          pollSwitch();
-          if (data.switch) checkConfig();
-        }
+        renderAvailability();
+        if (first) pollSwitch();
       })
       .catch((status) => {
         if (status === 404) return renderMissing();
@@ -131,7 +127,7 @@
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((status) => {
         if (request !== switchPollRequest) return;
-        setLiveAvailability(status.tiles?.[data.tile] === "up");
+        setLiveAvailability(status.tiles?.[data.tile] ?? "unknown");
         const next = status.switch?.[data.tile] ?? "unknown";
         switchDetail = status.switch_detail?.[data.tile] ?? null;
         if (next === "switching") switchError = null;
@@ -147,7 +143,7 @@
       })
       .catch(() => {
         if (request !== switchPollRequest) return;
-        setLiveAvailability(false);
+        setLiveAvailability("unknown");
         switchState = "unknown";
         switchDetail = null;
         renderSwitch();
@@ -391,8 +387,8 @@
   };
 
   const renderSwitch = () => {
-    document.getElementById("switch-panel").hidden = !data.switch;
-    document.getElementById("activity").hidden = !data.switch || Object.hasOwn(liveViews, location.hash);
+    document.getElementById("switch-panel").hidden = !online || !data.switch;
+    document.getElementById("activity").hidden = !online || !data.switch || Object.hasOwn(liveViews, location.hash);
     if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
@@ -401,7 +397,7 @@
       // Only the active action shows progress. All three share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
-      button.disabled = pushingConfig || !!requestingSwitch || !["idle", "failed"].includes(state);
+      button.disabled = !online || pushingConfig || !!requestingSwitch || !["idle", "failed"].includes(state);
       button.textContent = requestingSwitch === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
       button.title =
         own === "failed"
@@ -424,14 +420,14 @@
 
   const configControls = () => {
     document.getElementById("config-panel").hidden = !data.switch;
-    checkButton.disabled = checkingConfig || pushingConfig;
+    checkButton.disabled = !online || checkingConfig || pushingConfig;
     pushButton.disabled = checkButton.disabled || !configReport || !!configReport.blocked ||
       !!requestingSwitch || !["idle", "failed"].includes(switchState);
     pushButton.textContent = pushingConfig ? "Pushing…" : "Push config";
   };
 
   const checkConfig = async () => {
-    if (!data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
+    if (!online || !data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
     checkingConfig = true;
     configReport = null;
     renderTree();
@@ -559,7 +555,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     const booted = report && byPath(report.booted);
     const reboot = current?.kernel && booted?.kernel && current.kernel !== booted.kernel;
     document.getElementById("reboot-warning").hidden = !reboot;
-    document.getElementById("summary").hidden = !data.switch && !error && !reboot;
+    document.getElementById("summary").hidden = !online || (!data.switch && !error && !reboot);
     const warning = document.getElementById("report-error");
     warning.hidden = !error;
     warning.textContent = error ? (report ? "Showing cached host report. " : "Host report unavailable. ") + error : "";
@@ -804,7 +800,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   const scheduleLog = () => {
-    if (document.querySelector("[data-view=overview]").hidden || !document.getElementById("switch-output").open || switchState !== "switching") {
+    if (!online || document.querySelector("[data-view=overview]").hidden || !document.getElementById("switch-output").open || switchState !== "switching") {
       clearTimeout(logTimer);
       logTimer = null;
     } else if (logTimer === null && !logLoading) {
@@ -813,7 +809,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   const loadLog = async () => {
-    if (logLoading || !data?.switch) return;
+    if (!online || logLoading || !data?.switch) return;
     logLoading = true;
     const status = document.getElementById("log-status");
     status.textContent = "Fetching output…";
@@ -852,10 +848,34 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     "#sessions": document.getElementById("session-link"),
   };
   let online = null;
-  const setLiveAvailability = (available) => {
-    if (online === available) return;
-    online = available;
-    if (!online) processes.clearSnapshot();
+  const availability = document.getElementById("availability");
+  const renderAvailability = () => {
+    const cached = online === false || data.error;
+    document.getElementById("load-status").textContent = data.refreshing && !cached
+      ? "Refreshing…" : data.report ? `${cached ? "Cached report" : "Reported"} ${ago(data.fetched_at)}` : "No report yet";
+    if (online !== false) return;
+    const detail = data.report
+      ? "History and previously loaded comparisons use cached data."
+      : "No cached generation report is available.";
+    const node = document.getElementById("availability-detail");
+    if (node.textContent !== detail) node.textContent = detail;
+  };
+
+  const setLiveAvailability = (state) => {
+    if (availability.dataset.state === state) return;
+    const reconnecting = online === false && state === "up";
+    online = state === "up";
+    availability.dataset.state = state;
+    availability.hidden = online;
+    if (!online) {
+      const name = data.tile || host;
+      document.getElementById("availability-title").textContent = state === "down"
+        ? `${name} is offline` : state === "windows" ? `${name} is running Windows` : `${name} status unknown`;
+      confirmation.close("cancel");
+      processes.clearSnapshot();
+    }
+    renderAvailability();
+    renderSummary();
     for (const [hash, link] of Object.entries(liveViews)) {
       if (online) {
         link.href = hash;
@@ -868,6 +888,11 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
       }
     }
     if (Object.hasOwn(liveViews, location.hash)) showView();
+    if (online) {
+      if (reconnecting) load(true);
+      checkConfig();
+      if (document.getElementById("switch-output").open) loadLog();
+    }
   };
 
   const showView = () => {
@@ -884,7 +909,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
       } else link.removeAttribute("aria-current");
     }
     for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
-    document.getElementById("activity").hidden = !data?.switch || Object.hasOwn(liveViews, view);
+    document.getElementById("activity").hidden = !online || !data?.switch || Object.hasOwn(liveViews, view);
     sessions.show(view === "#sessions" && online ? data.tile : null);
     processes.show(view === "#processes" && online ? data.tile : null);
     if (view === "#overview") checkConfig();
