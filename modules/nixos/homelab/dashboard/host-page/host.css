@@ -465,3 +465,49 @@ body:has(#confirmation[open]) { overflow: hidden; }
   .session-row { grid-template-columns: minmax(0, 1fr); }
   .session-row .actions { justify-content: start; }
 }
+
+#commit-tree { margin-top: 1rem; }
+#commit-tree h3 { font: 600 1.15rem var(--font-sign); margin: 0 0 0.5rem; }
+#commit-tree ol { list-style: none; font-size: 0.9rem; }
+#commit-tree li {
+  --lane: rgb(var(--portal-blue));
+  position: relative;
+  padding: 0.25rem 0.25rem 0.45rem 1.5rem;
+  background: linear-gradient(var(--lane) 0 0) 0.45rem 0 / 2px 100% no-repeat;
+}
+#commit-tree .remote { --lane: rgb(var(--portal-orange)); }
+#commit-tree .shared { --lane: var(--muted); }
+#commit-tree li:not(.omitted)::before {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  left: calc(0.45rem + 1px);
+  transform: translate(-50%, -50%);
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--lane);
+}
+#commit-tree .forked .remote {
+  margin-left: 0.45rem;
+  border-left: 2px solid rgb(var(--portal-blue));
+  padding-left: 2rem;
+  background-position-x: 0.9rem;
+}
+#commit-tree .forked .remote::before { left: calc(0.9rem + 1px); }
+#commit-tree .forked .remote + .shared::after {
+  content: "";
+  position: absolute;
+  left: calc(0.45rem + 1px);
+  top: 0;
+  width: calc(0.9rem + 1px);
+  height: 0.95rem;
+  border: solid rgb(var(--portal-orange));
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 1rem;
+}
+#commit-tree .refs { display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem 0.6rem; min-height: 1.5rem; }
+#commit-tree .local-ref { color: rgb(var(--portal-blue)); }
+#commit-tree .remote-ref { color: rgb(var(--portal-orange)); }
+#commit-tree .deployed { background-color: rgb(var(--green) / 0.09); }
+#commit-tree .deployed strong { color: rgb(var(--green)); }

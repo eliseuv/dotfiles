@@ -520,12 +520,52 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     }
   });
 
+  const renderTree = (current, rev, dirty) => {
+    const panel = document.getElementById("commit-tree");
+    panel.hidden = !configReport;
+    if (!configReport) return;
+    const { tree, local, remote } = configReport;
+    if (!tree) {
+      panel.textContent = "Commit history unavailable on this host.";
+      return;
+    }
+    const split = tree.local.count && tree.remote.count;
+    const graph = el("ol", { class: split ? "forked" : "" });
+    const gap = (side, count) => {
+      if (count) graph.append(el("li", { class: side + " omitted muted" }, countLabel(count, "more commit")));
+    };
+    let marked = false;
+    for (const side of ["local", "remote", "shared"]) {
+      const { commits, count, gap: skipped } = tree[side];
+      commits.forEach((sha, index) => {
+        if (index === commits.length - 1) gap(side, skipped);
+        const running = sha === rev && side !== "remote";
+        marked ||= running;
+        graph.append(el("li", { class: side + (running ? " deployed" : "") },
+          el("div", { class: "refs" },
+            commit(sha, 10),
+            sha === local && el("span", { class: "local-ref" }, "Local"),
+            sha === remote && el("span", { class: "remote-ref" }, "Remote"),
+            running && el("strong", {}, `Running #${current.number}${dirty ? " · base" : ""}`)),
+          el("p", {}, tree.subjects[sha])));
+      });
+      if (side !== "shared") gap(side, count - commits.length - skipped);
+    }
+    panel.replaceChildren(el("h3", {}, "Commit history"), graph);
+    if (rev && !marked) {
+      panel.append(el("p", { class: "muted" }, tree.running === rev
+        ? `Running #${current.number} is outside local master’s history.`
+        : "Running commit not shown. Refresh to check both reports."));
+    }
+  };
+
   const renderRunning = () => {
     const { report } = data;
     const current = report && byPath(report.current);
     const booted = report && byPath(report.booted);
     const reboot = current && booted && current.kernel && booted.kernel && current.kernel !== booted.kernel;
     const { rev, dirty } = splitRevision(current?.revision);
+    renderTree(current, rev, dirty);
     let match = "";
     if (rev && configReport) {
       const local = rev === configReport.local;
