@@ -60,6 +60,11 @@ in
       };
     };
 
+    # D-Bus starts dunst for the first notification, which can come before
+    # login (lingering user services); without a display it crashes until it
+    # hits its start limit. The module's After= only orders the two.
+    systemd.user.services.dunst.Unit.Requisite = [ "graphical-session.target" ];
+
     # Notification sound
     home.file.".local/share/sounds/notification.ogg".source =
       ../../../resources/sounds/notification.ogg;
