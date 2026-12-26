@@ -15,7 +15,7 @@ aven list --ready            # the next unit(s)
 aven context <unit-ref>      # its Theory, Build, Milestone, Checkpoint and progress notes
 ```
 
-When continuing earlier work, the `resume` skill reads the epic's latest
+When continuing earlier work, the `pickup` skill reads the epic's latest
 `Handoff:` note and checks it against what changed since.
 
 The current unit is the one `active`, else the first ready `kind=unit` task.

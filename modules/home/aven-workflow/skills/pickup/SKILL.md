@@ -1,9 +1,9 @@
 ---
-name: resume
+name: pickup
 description: Pick up where an earlier session stopped - read the latest Handoff note on the repo's project epic (or its fallback task), check it against what changed since, and report the goal, the state and the next step before any work starts. Use when the user starts a new session and wants to continue, resume or pick up previous work, or asks where we left off.
 ---
 
-# resume
+# pickup
 
 Turn the last handoff into a starting point, checked against the repo as it is
 now. This skill orients; it does not build. Conventions live in the Work

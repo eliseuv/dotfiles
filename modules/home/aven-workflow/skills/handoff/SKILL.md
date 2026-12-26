@@ -9,7 +9,7 @@ Leave the next session a snapshot it can act on without this conversation:
 what we are trying to achieve, where it stands, and what to do next.
 Conventions live in the Work tracking section of the global agent
 instructions; the handoff is the latest note beginning `Handoff:` on the
-project epic. `resume` is the skill that reads it.
+project epic. `pickup` is the skill that reads it.
 
 ## 1. Resolve the target
 
