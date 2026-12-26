@@ -31,7 +31,6 @@ let
     blue = "#7aa2f7";
     muted = "#a9b1d6";
     divider = "#565f89";
-    text = "#c0caf5";
     pink = "#ff007c";
     orange = "#ff9e64";
     green = "#9ece6a";
@@ -107,7 +106,7 @@ let
   });
 
   # zjstatus (github.com/dj95/zjstatus) replaces zellij:tab-bar so tabs,
-  # mode and session/host/time info render in one bar in the theme's colors.
+  # mode and session/host info render in one bar in the theme's colors.
   # First launch after this changes: approve the pane's RunCommands
   # permission prompt (press "y") so the hostname widget can run.
   statusBar = {
@@ -124,7 +123,7 @@ let
 
         format_left = "{mode}#[fg=$violet,bg=$night,bold] 󰌢 {session}${divider}";
         format_center = "{tabs}";
-        format_right = "{command_hostname}${divider}{datetime}";
+        format_right = "{command_hostname}";
         format_space = "#[bg=$night]";
         format_hide_on_overlength = "true";
         border_enabled = "false";
@@ -151,13 +150,9 @@ let
         tab_bell_indicator = " ";
 
         command_hostname_command = "hostname";
-        command_hostname_format = "#[fg=$blue,bg=$night] 󰒋 {stdout}";
+        command_hostname_format = "#[fg=$blue,bg=$night] 󰒋 {stdout} ";
         command_hostname_interval = "0";
         command_hostname_rendermode = "static";
-
-        datetime = "#[fg=$text,bg=$night,bold] {format} ";
-        datetime_format = "%H:%M";
-        datetime_timezone = "America/Sao_Paulo";
       }
       // lib.mapAttrs' (name: lib.nameValuePair "color_${name}") palette;
     };
@@ -495,7 +490,7 @@ in
   };
 
   # zjstatus (in the tmux layout above) replaces
-  # zellij:tab-bar and covers what the built-in bar lacked (hostname/time).
+  # zellij:tab-bar and covers what the built-in bar lacked (hostname).
   # Fingers (U/H/E and Alt-h/j/k/l/o) and tmuxinator (T) still need separate
   # Zellij integrations.
   # Scroll mode supports vi motion/search; select text with the mouse to copy.
