@@ -97,13 +97,16 @@
       <section id="activity" class="card" aria-label="Update activity" hidden>
         <div id="switch-status" role="status" aria-atomic="true">
           <h2 id="outcome">Checking update status…</h2>
-          <p id="reason"></p>
         </div>
-        <div class="bar">
-          <span id="run-time"></span>
-          <span id="duration"></span>
+        <button id="activity-toggle" type="button" aria-controls="activity-details" hidden></button>
+        <div id="activity-details">
+          <p id="reason" role="status"></p>
+          <div class="bar">
+            <span id="run-time"></span>
+            <span id="duration"></span>
+          </div>
+          <ol id="stages" aria-label="Switch stages" hidden></ol>
         </div>
-        <ol id="stages" aria-label="Switch stages" hidden></ol>
         <button type="button" id="inspect" hidden>View switch output</button>
       </section>
       <div data-view="overview">
@@ -160,6 +163,16 @@
         <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
       </section>
     </main>
+    <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+      <form method="dialog">
+        <h2 id="confirmation-title"></h2>
+        <p id="confirmation-message"></p>
+        <div class="actions">
+          <button value="cancel" autofocus>Cancel</button>
+          <button id="approve" value="approve"></button>
+        </div>
+      </form>
+    </dialog>
     <script src="sessions.js"></script>
     <script src="processes.js"></script>
     <script src="host.js"></script>

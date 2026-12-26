@@ -166,7 +166,7 @@
       unit: "dotfiles-switch",
       label: "Full switch",
       noun: "switch",
-      confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch? On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
+      confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch NixOS and every user’s Home Manager? Services may restart. On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
     },
     test: {
@@ -176,7 +176,7 @@
       label: "System test",
       noun: "system test",
       confirm: (tile) =>
-        `Test the current checkout on ${tile}, including tracked edits, and switch every user's Home Manager? The boot default stays unchanged. Home changes persist after reboot. No pull, commit or push.`,
+        `Test the current checkout on ${tile}, including tracked edits, and switch every user's Home Manager? Services may restart. The boot default stays unchanged. Home changes persist after reboot. No pull, commit or push.`,
       title: "Temporarily activate local NixOS changes and switch every user’s Home Manager",
     },
     home: {
@@ -195,9 +195,23 @@
   // recorded one is the full switch's.
   const runKind = () => switchKinds[switchDetail?.kind] ? switchDetail.kind : requestedKind || "system";
 
+  const confirmation = document.getElementById("confirmation");
+  const confirmAction = (label, message) => new Promise(resolve => {
+    document.getElementById("confirmation-title").textContent = `${label} · ${data.tile}`;
+    document.getElementById("confirmation-message").textContent = message;
+    document.getElementById("approve").textContent = label;
+    confirmation.returnValue = "cancel";
+    confirmation.addEventListener("close", () => resolve(confirmation.returnValue === "approve"), { once: true });
+    confirmation.showModal();
+  });
+
   const doSwitch = async (kind) => {
     if (pushingConfig || requestingSwitch || !["idle", "failed"].includes(switchState)) return;
-    if (!confirm(switchKinds[kind].confirm(data.tile))) return;
+    const spec = switchKinds[kind];
+    const tile = data.tile;
+    if (!await confirmAction(spec.label, spec.confirm(tile))) return;
+    // Polling continues while the sheet is open.
+    if (data.tile !== tile || !data.switch || document.getElementById(spec.id).disabled) return;
     requestingSwitch = kind;
     switchError = null;
     renderSwitch();
@@ -207,7 +221,7 @@
       });
       if (response.status === 401) {
         switchError = { heading: "Login required", reason: "Log in to start this update." };
-        if (confirm("Log in to use the dashboard controls?")) location.href = "/api/svc/login";
+        if (await confirmAction("Log in", "Log in to use the dashboard controls?")) location.href = "/api/svc/login";
         return;
       }
       if (!response.ok) {
@@ -307,6 +321,15 @@
     "home-others": "switching the other users' homes",
   };
 
+  const activityToggle = document.getElementById("activity-toggle");
+  const activityDetails = document.getElementById("activity-details");
+  const expandActivity = (open) => {
+    activityDetails.hidden = !open;
+    activityToggle.setAttribute("aria-expanded", String(open));
+    activityToggle.textContent = open ? "Hide" : "Details";
+  };
+  activityToggle.addEventListener("click", () => expandActivity(activityDetails.hidden));
+
   const renderActivity = (state) => {
     const detail = switchDetail || {};
     const stage = stageLabels[detail.stage] || detail.stage;
@@ -362,6 +385,14 @@
       ? `${live ? "Started" : "Finished"} ${date(timestamp)}` : "";
     const pushFailed = outcome === "success" && detail.push === "failed";
     activity.classList.toggle("push-failed", pushFailed);
+    const compact = outcome === "success" && !pushFailed;
+    activity.classList.toggle("compact", compact);
+    activityToggle.hidden = !compact;
+    const run = compact ? `${runKind()}-${detail.finished_at}` : "";
+    if (activity.dataset.run !== run) {
+      activity.dataset.run = run;
+      expandActivity(!compact);
+    }
     document.getElementById("inspect").hidden = outcome !== "failed" && !live && !pushFailed;
     renderStages(hasRun ? state : "unknown");
   };
@@ -416,6 +447,7 @@
     if (!data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
     checkingConfig = true;
     configReport = null;
+    renderRunning();
     configControls();
     configSummary.replaceChildren();
     configStatus.classList.remove("error");
@@ -447,6 +479,7 @@
       );
       configStatus.textContent = blocked || "Push publishes master and generation tags without switching. Untracked files stay local.";
       configReport = body;
+      renderRunning();
     } catch (error) {
       configStatus.textContent = error.message;
       configStatus.classList.add("error");
@@ -461,11 +494,13 @@
     if (pushButton.disabled) return;
     const { token, local, ahead, tags, changed } = configReport;
     const wip = changed ? `Commit ${countLabel(changed, "tracked file")} as WIP, then push` : "Push";
-    if (!confirm(`${data.tile} · ${local.slice(0, 10)}
+    if (!await confirmAction("Push config", `Local master · ${local.slice(0, 10)}
 ${wip} master to origin?
 ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag")}. Untracked files stay local.`)) return;
+    if (pushButton.disabled || configReport?.token !== token) return;
     pushingConfig = true;
     configReport = null;
+    renderRunning();
     renderSwitch();
     pushResult.className = "";
     pushResult.textContent = "Rechecking the checkout and pushing to origin…";
@@ -485,23 +520,37 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     }
   });
 
-  const renderSummary = () => {
-    const { report, master, status, error } = data;
+  const renderRunning = () => {
+    const { report } = data;
     const current = report && byPath(report.current);
     const booted = report && byPath(report.booted);
-    const target = generations().find(g => g.number === status.generation);
     const reboot = current && booted && current.kernel && booted.kernel && current.kernel !== booted.kernel;
-    const warning = document.getElementById("report-error");
-    warning.hidden = !error;
-    warning.textContent = error ? (report ? "Showing cached host report. " : "Host report unavailable. ") + error : "";
     const { rev, dirty } = splitRevision(current?.revision);
+    let match = "";
+    if (rev && configReport) {
+      const local = rev === configReport.local;
+      const remote = rev === configReport.remote;
+      match = local && remote ? "Matches local and remote" : local ? "Matches local only"
+        : remote ? "Matches remote only" : "Differs from local and remote";
+    }
     document.getElementById("running").replaceChildren(
       revisionRow(current ? `Running #${current.number}` : "Running", rev,
         !current ? (report ? "Generation not listed" : "No host report")
           : !current.revision ? "No commit recorded"
-          : dirty && "Dirty build · includes uncommitted edits",
+          : dirty ? [el("p", { class: "error" }, "Built with uncommitted edits"),
+            match && `Base commit: ${match.toLowerCase()}`] : match,
         reboot && el("span", { class: "tag warn" }, "Reboot for new kernel")));
+  };
 
+  const renderSummary = () => {
+    renderRunning();
+    const { report, master, status, error } = data;
+    const current = report && byPath(report.current);
+    const booted = report && byPath(report.booted);
+    const target = generations().find(g => g.number === status.generation);
+    const warning = document.getElementById("report-error");
+    warning.hidden = !error;
+    warning.textContent = error ? (report ? "Showing cached host report. " : "Host report unavailable. ") + error : "";
     const systems = document.getElementById("systems");
     systems.hidden = false;
     const versions = g => [g?.nixos && `NixOS ${g.nixos}`, g?.kernel && `Linux ${g.kernel}`].filter(Boolean).join(" · ") || "Unknown";
@@ -838,8 +887,11 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     const view = Object.hasOwn(liveViews, location.hash) || ["#history", "#compare"].includes(location.hash)
       ? location.hash : "#overview";
     for (const link of document.querySelectorAll("nav a")) {
-      if (link.hash === view) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
+      if (link.hash === view) {
+        link.setAttribute("aria-current", "page");
+        const nav = link.parentElement;
+        nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+      } else link.removeAttribute("aria-current");
     }
     for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
     document.getElementById("activity").hidden = !data?.switch || Object.hasOwn(liveViews, view);
@@ -880,6 +932,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   });
   window.addEventListener("hashchange", () => {
     showView();
+    confirmation.close("cancel");
     window.scrollTo(0, 0);
   });
   showView();

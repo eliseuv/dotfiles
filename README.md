@@ -381,17 +381,22 @@ for access and protection details.
 
 Choose **Updates** on a host tile on Wheatley's dashboard. Online tiles show
 the reported generation and how it compares with master. **Change host**
-opens another machine in the same view.
+opens another machine in the same view. On phones, swipe the tab strip
+sideways to reach more views. Review switch and push actions in the
+confirmation sheet at the bottom of the screen.
 
 The tile and host page show the latest update result separately from the
 comparison with master. Success requires confirmation from the host. A failed
 update shows the stage and reported reason when available. Open **Updates**
 for the full message and choose **View switch output** for the journal.
+Choose **Details** to expand a successful run. Active runs, failures and
+failed pushes stay expanded.
 If the request itself fails or the outcome is unknown, refresh before retrying.
 
 **Overview** shows the running generation and its recorded commit alongside
-the host's local master and live origin/master. A **dirty** build included
-uncommitted edits. Expand tracked edits to review the files. **Check remote**
+the host's local master and live origin/master. The running row identifies
+which commits match. For builds with uncommitted edits, the comparison
+uses the base commit. Expand tracked edits to review the files. **Check remote**
 refreshes the Git comparison, including ahead and behind counts and missing
 generation tags. **Refresh** also checks the switch service and requests a
 fresh host report (limited to once every 30 seconds per host).

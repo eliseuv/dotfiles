@@ -82,10 +82,14 @@ nav {
   z-index: 1;
   background: var(--block-bg);
   gap: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--card-border);
 }
 nav a {
+  flex: none;
   text-align: center;
   padding: 0.75rem 1.2rem;
   color: var(--muted);
@@ -124,7 +128,7 @@ button, select, summary { cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: default; }
 button:enabled:hover, select:enabled:hover { border-color: rgb(var(--portal-blue)); }
 :focus-visible { outline: 2px solid rgb(var(--portal-blue)); outline-offset: 2px; }
-#switch, #compare {
+#switch, #compare, #approve {
   background: #ff9a00;
   border-color: transparent;
   color: #1b1f22;
@@ -359,6 +363,31 @@ pre.error {
   .changes .size { grid-area: 1 / 2; }
 }
 
+#confirmation {
+  margin: auto auto 0;
+  width: min(100%, 32rem);
+  max-width: 100%;
+  padding: 1.25rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  border: 1px solid var(--card-border);
+  border-radius: 1rem 1rem 0 0;
+  background: var(--card-bg);
+  color: var(--text);
+}
+#confirmation::backdrop { background: rgb(0 0 0 / 0.5); }
+#confirmation-message { margin-block: 1rem; white-space: pre-line; }
+#confirmation button { flex: 1; min-height: 3rem; }
+body:has(#confirmation[open]) { overflow: hidden; }
+#activity.compact {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.4rem;
+}
+#activity-toggle { margin: 0; }
+#activity.compact #activity-details { grid-column: 1 / -1; margin: 0 0 0.5rem; }
+#activity.compact #outcome { font-size: 1.15rem; }
+#stages { margin-top: 0.85rem; }
 #activity {
   --accent: var(--muted);
   border-left: 4px solid var(--accent);
@@ -431,8 +460,8 @@ pre.error {
 .session-row:is([data-state=working], [data-state=running]) strong { color: rgb(var(--green)); }
 .session-row .actions a { padding-block: 0.6rem; }
 @media (max-width: 44rem) {
-  nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: 0.9rem; }
-  nav a { padding-inline: 0; }
+  nav { font-size: 0.9rem; }
+  nav a { padding-inline: 0.8rem; }
   .session-row { grid-template-columns: minmax(0, 1fr); }
   .session-row .actions { justify-content: start; }
 }
