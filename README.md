@@ -457,6 +457,17 @@ The test skips pulling, committing, tagging and pushing. It can restart live
 services. Deploy the updated configuration on Wheatley and the target host
 before using this button.
 
+**Full upgrade** under **Manage → Updates → Controls** runs the unattended
+form of `just upgrade`. Start on master with no tracked edits. The host
+rebases onto origin/master, updates all flake inputs, attempts the aven
+release bump and commits input changes. If neither the pull nor the update
+changed HEAD, the run ends there. Otherwise it checks patches, switches
+NixOS and every home, and runs `nh clean all --keep 4 --no-gcroots`.
+Services may restart and older generations may be deleted. The dashboard
+service then tags the generation and attempts the same push as Full switch.
+Follow the stages and **Recent switch output** on the status card. Deploy
+the updated configuration on Wheatley and the target host before use.
+
 **Full switch** uses the existing dashboard login and rebases local commits onto
 master before building, activating, and switching Home Manager. Uncommitted
 changes to tracked files are first committed as a `wip:` commit. The service
@@ -481,7 +492,7 @@ before its last stage (the switch changed the running unit) is reported as
 `system-boot` and `system-test` refuse to run while a dashboard switch is in
 progress. **Home only** does the same pull, then switches every user's
 Home Manager on that host, leaving the system as it is; it tags nothing, and
-all three actions share the same checkout and run one at a time. Recent switch
+all four actions share the same checkout and run one at a time. Recent switch
 output shows the latest 300 journal lines from the current boot, capped at
 256 KiB; it refreshes while expanded during a switch. Unlike host status, it
 needs the dashboard login. Remote output requires the updated remote-control

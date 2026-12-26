@@ -1,7 +1,7 @@
 // A host page: the host's generations, what changed between them and whether
 // it runs what master builds, from svcctl's host_pages.py (hosts.nix). The switch buttons
 // and their state are svcctl's, the same as on the host's dashboard tile
-// (controls.js). All three actions share one state there.
+// (controls.js). All four actions share one state there.
 (() => {
   const host = new URLSearchParams(location.search).get("host") || "";
   const repo = document.body.dataset.repo;
@@ -167,6 +167,17 @@
       confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch NixOS and every user’s Home Manager? Services may restart. On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
     },
+    upgrade: {
+      id: "upgrade",
+      action: "upgrade",
+      unit: "dotfiles-upgrade",
+      label: "Full upgrade",
+      noun: "upgrade",
+      confirm: (tile) =>
+        `Run just upgrade on ${tile}? Start on master with no tracked edits. The host rebases onto origin/master, updates all flake inputs and commits changes.
+If anything changes, it checks patches, switches NixOS and every user’s home, cleans old generations (keeps at least four), tags the generation and attempts to push master (including local commits) and the tag. Services may restart.`,
+      title: "Update all flake inputs, check patches and switch if anything changed",
+    },
     test: {
       id: "system-test",
       action: "system-test",
@@ -277,13 +288,22 @@
     const end = live ? Date.now() / 1000 : finished_at;
     document.getElementById("duration").textContent = started_at && end
       ? `${live ? "Elapsed" : "Duration"} ${duration(Math.max(0, end - started_at))}` : "";
-    const steps = runKind() === "test" ? [["build", "Build"], ["test", "Test"]] : [["pull", "Sync"]];
-    if (runKind() === "system") steps.push(["build", "Build"], ["record", "Record"], ["activate", "Activate"]);
-    steps.push(["home", "Home"]);
-    if (stage === "home-others") steps.push(["home-others", "Other users"]);
-    // Not a stage of the unit: finish pushes after the last one, and reports
-    // the outcome apart from the run's result.
-    if (runKind() === "system") steps.push(["push", "Push"]);
+    const kind = runKind();
+    const upgrade = kind === "upgrade";
+    const system = kind === "system" || upgrade;
+    const steps = kind === "test" ? [["build", "Build"], ["test", "Test"]] : [["pull", "Sync"]];
+    if (upgrade) steps.push(["update", "Inputs"]);
+    if (stage === "unchanged") {
+      steps.push(["unchanged", "Up to date"]);
+    } else {
+      if (upgrade) steps.push(["patches", "Patches"]);
+      if (system) steps.push(["build", "Build"], ["record", "Record"], ["activate", "Activate"]);
+      steps.push(["home", "Home"]);
+      if (stage === "home-others") steps.push(["home-others", "Other users"]);
+      if (upgrade) steps.push(["clean", "Clean"]);
+      // Finish reports the push separately from the switch result.
+      if (system) steps.push(["push", "Push"]);
+    }
     const index = steps.findIndex(([key]) => key === stage);
     const list = document.getElementById("stages");
     list.hidden = index < 0 || (!live && state !== "failed" && result !== "success");
@@ -304,6 +324,9 @@
   // The unit's stages (services/dotfiles-switch.nix).
   const stageLabels = {
     pull: "pulling origin/master",
+    update: "updating flake inputs",
+    patches: "checking patches",
+    clean: "cleaning old generations",
     build: "building the system",
     record: "recording the commit",
     activate: "activating the system",
@@ -327,7 +350,7 @@
   const renderActivity = (state) => {
     const detail = switchDetail || {};
     const stage = stageLabels[detail.stage] || detail.stage;
-    const label = { system: "Full switch", home: "Home update", test: "System test + home" }[runKind()];
+    const label = { system: "Full switch", upgrade: "Full upgrade", home: "Home update", test: "System test + home" }[runKind()];
     let outcome = "unknown";
     let heading = "Update status unavailable";
     let reason = "Refresh to check the host before trying again.";
@@ -350,7 +373,7 @@
         : "The host supplied no reason. Check the switch output for details.");
     } else if (state === "idle" && detail.result === "success") {
       outcome = "success";
-      heading = `${label} succeeded`;
+      heading = detail.stage === "unchanged" ? "Already up to date · switch skipped" : `${label} succeeded`;
       reason = detail.tag ? `Generation tagged ${detail.tag}.` : "";
       if (runKind() === "test") reason = "Boot default unchanged. Home Manager changes persist after reboot.";
       if (detail.push === "success") reason += detail.tag

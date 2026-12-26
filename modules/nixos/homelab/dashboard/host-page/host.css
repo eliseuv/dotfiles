@@ -337,7 +337,7 @@ summary { padding-block: 0.65rem; color: rgb(var(--portal-blue)); }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #switch-panel > .actions button { min-height: 3rem; padding-inline: 0.4rem; }
-  #switch { grid-column: 1 / -1; }
+  #switch, #upgrade { grid-column: 1 / -1; }
   .facts { grid-template-columns: 1fr; gap: 0; }
   .facts dd + dt { margin-top: 0.6rem; }
   .card .toolbar label { flex-basis: 100%; }

@@ -545,7 +545,7 @@
       const showResult = succeeded && (!kinds.config || switchDetail.push === "failed");
       switching.hidden = !showResult && switchState !== "switching" && switchState !== "failed";
       const update = switchDetail.kind === "test" ? "System test + home" :
-        homeRun ? "Home update" : "Full switch";
+        switchDetail.kind === "upgrade" ? "Full upgrade" : homeRun ? "Home update" : "Full switch";
       switching.title = [finished, switchReason, switchDetail.push_message].filter(Boolean).join(" · ");
       if (showResult) {
         const push = switchDetail.push === "failed" ? " · push failed" : switchDetail.push === "success" ? " · pushed" : "";
