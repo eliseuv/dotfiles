@@ -91,8 +91,32 @@ class ConfigPush(TestCase):
         self.git("commit", "--allow-empty", "-qm", "local")
         report = self.compare()
         self.assertEqual((report["ahead"], report["behind"]), (1, 1))
+        tree = config.serve("host", "config-status")["tree"]
+        self.assertEqual(tree["local"]["commits"], [report["local"]])
+        self.assertEqual(tree["remote"]["commits"], [report["remote"]])
+        self.assertEqual(tree["shared"]["commits"], [original])
+        self.assertEqual(tree["subjects"][report["remote"]], "remote")
         with self.assertRaisesRegex(ValueError, "diverged"):
             config.publish("host", report["token"], check_idle=Mock())
+
+    def test_tree_keeps_older_running_commit_and_shared_tip(self):
+        base = self.git("rev-parse", "HEAD")
+        self.git("commit", "--allow-empty", "-qm", "running")
+        running = self.git("rev-parse", "HEAD")
+        for i in range(7):
+            self.git("commit", "--allow-empty", "-qm", f"newer {i}")
+        with patch.object(config, "running_commit", return_value=running):
+            report = config.serve("host", "config-status")
+        self.assertEqual(report["token"], self.compare()["token"])
+        tree = report["tree"]
+        self.assertEqual(tree["local"]["commits"][-1], running)
+        self.assertEqual(tree["local"]["gap"], 3)
+        self.assertEqual(tree["shared"]["commits"], [base])
+        self.assertFalse(tree["remote"]["commits"])
+        self.git("push", "-q", "origin", "master")
+        synced = config.commit_tree(report["local"], report["local"], running)
+        self.assertFalse(synced["local"]["commits"])
+        self.assertIn(running, synced["shared"]["commits"])
 
     def test_recheck_before_committing(self):
         Path("config").write_text("first")

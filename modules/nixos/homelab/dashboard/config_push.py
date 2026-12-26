@@ -214,9 +214,63 @@ def request(command):
             return json.loads(stream.readline())
 
 
+def running_commit():
+    try:
+        system = Path("/run/current-system").resolve(strict=True)
+        key = system.name.split("-", 1)[0]
+        revision = (Path("/var/lib/dotfiles-revisions") / key).read_text().strip()
+        rev = revision.removesuffix("-dirty")
+        return rev if re.fullmatch("[0-9a-f]{40}", rev) else None
+    except (OSError, UnicodeError):
+        return None
+
+
+def commit_tree(local, remote, running):
+    # Children precede parents, so each commit inherits all tips that reach it.
+    # Group by reachability even for merges, without repeating shared commits.
+    reach = {local: 1}
+    reach[remote] = reach.get(remote, 0) | 2
+    groups = {1: [], 2: [], 3: []}
+    lines = git("rev-list", "--topo-order", "--parents", local, remote)
+    for line in lines.decode().splitlines():
+        rev, *parents = line.split()
+        side = reach[rev]
+        groups[side].append(rev)
+        for parent in parents:
+            reach[parent] = reach.get(parent, 0) | side
+
+    tree = {}
+    selected = []
+    for side, name in ((1, "local"), (2, "remote"), (3, "shared")):
+        commits = groups[side]
+        visible = commits[:4]
+        gap = 0
+        if running in commits and running not in visible:
+            gap = commits.index(running) - len(visible)
+            visible.append(running)
+        tree[name] = {"commits": visible, "count": len(commits), "gap": gap}
+        selected.extend(visible)
+
+    subjects = git("log", "--no-walk", "--format=%H%x00%s", *selected, "--")
+    tree["subjects"] = {}
+    for line in subjects.decode(errors="replace").rstrip("\n").split("\n"):
+        rev, subject = line.split("\0", 1)
+        tree["subjects"][rev] = subject[:160]
+    tree["running"] = running
+    return tree
+
+
 def serve(host, command):
     if command == "config-status":
-        return compare(host)[0]
+        report = compare(host)[0]
+        # Display-only history must not affect push confirmations.
+        try:
+            report["tree"] = commit_tree(
+                report["local"], report["remote"], running_commit()
+            )
+        except ValueError:
+            report["tree"] = None
+        return report
     match = re.fullmatch(r"config-push ([0-9a-f]{64})", command)
     if not match:
         raise ValueError("Invalid config action.")
