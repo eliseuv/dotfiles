@@ -65,7 +65,7 @@ def edits(*revisions):
     return git("diff", "--binary", "--no-ext-diff", "--no-textconv", *revisions, "--")
 
 
-def compare(host):
+def compare(host, *, history=False):
     urls = git("remote", "get-url", "--push", "--all", "origin").decode().splitlines()
     if len(urls) != 1:
         raise ValueError("Expected one push destination for origin.")
@@ -77,9 +77,19 @@ def compare(host):
         else destination
     )
     prefix = f"refs/tags/{host}-"
-    refs = git("ls-remote", "--refs", "--", source, MASTER, prefix + "*")
+    # History needs peeled targets for annotated tags. Push checks only need
+    # the selected host's tag object IDs.
+    if history:
+        refs = git("ls-remote", "--", source, MASTER, "refs/tags/*")
+    else:
+        refs = git("ls-remote", "--refs", "--", source, MASTER, prefix + "*")
     remote = {
-        ref: sha for sha, ref in (line.split() for line in refs.decode().splitlines())
+        ref: sha
+        for sha, ref in (
+            line.split("\t", 1)
+            for line in refs.decode(errors="replace").split("\n")
+            if line
+        )
     }
     if MASTER not in remote:
         raise ValueError("Origin has no master branch.")
@@ -145,6 +155,12 @@ def compare(host):
     }
     identity = json.dumps([destination, report, tags], sort_keys=True).encode()
     report["token"] = hashlib.sha256(identity + diff).hexdigest()
+    # Display-only history must not affect push confirmations.
+    if history:
+        try:
+            report["tree"] = commit_tree(local, upstream, running_commit(), remote)
+        except ValueError:
+            report["tree"] = None
     return report, tags, hashlib.sha256(diff).digest()
 
 
@@ -225,7 +241,32 @@ def running_commit():
         return None
 
 
-def commit_tree(local, remote, running):
+def generation_tags(remote_refs, reach):
+    targets = {}
+    lines = git(
+        "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)", "refs/tags"
+    )
+    for line in lines.decode(errors="replace").splitlines():
+        ref, sha, peeled = line.split(" ", 2)
+        targets[ref] = peeled or sha
+    for ref, sha in remote_refs.items():
+        if ref.startswith("refs/tags/") and not ref.endswith("^{}"):
+            targets[ref] = remote_refs.get(ref + "^{}", sha)
+
+    tags = {}
+    latest = {}
+    for ref, sha in sorted(targets.items()):
+        match = re.fullmatch(r"refs/tags/([A-Za-z0-9][A-Za-z0-9.-]*)-([0-9]+)", ref)
+        if not match or sha not in reach:
+            continue
+        host, number = match.groups()
+        tags.setdefault(sha, []).append(f"{host}-{number}")
+        if host not in latest or int(number) > latest[host][0]:
+            latest[host] = (int(number), sha)
+    return tags, {sha for _, sha in latest.values()}
+
+
+def commit_tree(local, remote, running, remote_refs):
     # Children precede parents, so each commit inherits all tips that reach it.
     # Group by reachability even for merges, without repeating shared commits.
     reach = {local: 1}
@@ -239,18 +280,18 @@ def commit_tree(local, remote, running):
         for parent in parents:
             reach[parent] = reach.get(parent, 0) | side
 
+    tags, pinned = generation_tags(remote_refs, reach)
+    pinned.add(running)
     tree = {}
     selected = []
     for side, name in ((1, "local"), (2, "remote"), (3, "shared")):
         commits = groups[side]
-        visible = commits[:4]
-        gap = 0
-        if running in commits and running not in visible:
-            gap = commits.index(running) - len(visible)
-            visible.append(running)
-        tree[name] = {"commits": visible, "count": len(commits), "gap": gap}
+        positions = [i for i, sha in enumerate(commits) if i < 4 or sha in pinned]
+        visible = [commits[i] for i in positions]
+        tree[name] = {"commits": visible, "count": len(commits), "positions": positions}
         selected.extend(visible)
 
+    tree["tags"] = {sha: tags[sha] for sha in selected if sha in tags}
     subjects = git("log", "--no-walk", "--format=%H%x00%s", *selected, "--")
     tree["subjects"] = {}
     for line in subjects.decode(errors="replace").rstrip("\n").split("\n"):
@@ -262,15 +303,7 @@ def commit_tree(local, remote, running):
 
 def serve(host, command):
     if command == "config-status":
-        report = compare(host)[0]
-        # Display-only history must not affect push confirmations.
-        try:
-            report["tree"] = commit_tree(
-                report["local"], report["remote"], running_commit()
-            )
-        except ValueError:
-            report["tree"] = None
-        return report
+        return compare(host, history=True)[0]
     match = re.fullmatch(r"config-push ([0-9a-f]{64})", command)
     if not match:
         raise ValueError("Invalid config action.")

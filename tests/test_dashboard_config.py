@@ -110,13 +110,42 @@ class ConfigPush(TestCase):
         self.assertEqual(report["token"], self.compare()["token"])
         tree = report["tree"]
         self.assertEqual(tree["local"]["commits"][-1], running)
-        self.assertEqual(tree["local"]["gap"], 3)
+        self.assertEqual(tree["local"]["positions"], [0, 1, 2, 3, 7])
         self.assertEqual(tree["shared"]["commits"], [base])
         self.assertFalse(tree["remote"]["commits"])
         self.git("push", "-q", "origin", "master")
-        synced = config.commit_tree(report["local"], report["local"], running)
+        synced = config.commit_tree(report["local"], report["local"], running, {})
         self.assertFalse(synced["local"]["commits"])
         self.assertIn(running, synced["shared"]["commits"])
+
+    def test_history_pins_latest_reachable_generation_per_host(self):
+        base = self.git("rev-parse", "HEAD")
+        self.git("tag", "lab-node-10")
+        self.git("tag", "-am", "shared", "GLaDOS-366")
+        self.git("tag", "release")
+        self.git("push", "-q", "origin", "--tags")
+        self.git("tag", "-d", "GLaDOS-366", "lab-node-10")
+        self.git("commit", "--allow-empty", "-qm", "previous")
+        self.git("tag", "lab-node-9")
+        self.git("commit", "--allow-empty", "-qm", "local tags")
+        other = self.git("rev-parse", "HEAD")
+        self.git("tag", "-am", "local", "host-12")
+        self.git("tag", "other-3")
+        for i in range(6):
+            self.git("commit", "--allow-empty", "-qm", f"newer {i}")
+        self.git("push", "-q", "--no-follow-tags", "origin", "master")
+        report = config.serve("host", "config-status")
+        self.assertEqual(report["tags"], ["host-12"])
+        self.assertEqual(report["token"], self.compare()["token"])
+        tree = report["tree"]
+        self.assertEqual(tree["shared"]["positions"], [0, 1, 2, 3, 6, 8])
+        self.assertEqual(
+            tree["tags"],
+            {
+                base: ["GLaDOS-366", "lab-node-10"],
+                other: ["host-12", "other-3"],
+            },
+        )
 
     def test_recheck_before_committing(self):
         Path("config").write_text("first")
