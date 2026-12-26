@@ -98,7 +98,7 @@
         tailscaleStates = next.tailscale;
         portStates = next.ports;
         lanStates = next.lan || {};
-        syncUptimes(previousSwitches);
+        syncUptimes(previousSwitches, next.hosts || {});
         if (apiWentDown) {
           for (const name in rebootSent) if (tiles[name]?.here) delete rebootSent[name];
         }
@@ -139,13 +139,18 @@
       });
   };
 
-  const syncUptimes = (previousSwitches) => {
+  const syncUptimes = (previousSwitches, hosts) => {
     for (const name in tiles) {
       if (!tiles[name].uptime) continue;
       if (!(name in addresses)) fetchAddresses(name);
+      const snapshot = hosts[name];
       if (states[name] !== "up") {
         delete uptimes[name];
         downSeen[name] = performance.now();
+      } else if (snapshot?.uptime != null && snapshot.age < 60 &&
+                 (!(name in downSeen) || snapshot.age * 1000 <= performance.now() - downSeen[name])) {
+        delete downSeen[name];
+        uptimes[name] = { seconds: snapshot.uptime + snapshot.age, at: performance.now() };
       } else if (name in downSeen || !(name in uptimes) ||
                  (previousSwitches[name] === "switching" && switchStates[name] !== "switching")) {
         // Ask for a fresh report after boots and switches.

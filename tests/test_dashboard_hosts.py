@@ -25,7 +25,7 @@ def definitions(name):
     tree.body = [node for node in tree.body if isinstance(
         node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))
         or (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-            and node.targets[0].id in {"SWITCH_ACTIONS"})]
+            and node.targets[0].id in {"SWITCH_ACTIONS", "operations"})]
     namespace = {"__file__": str(DASHBOARD / name)}
     exec(compile(tree, name, "exec"), namespace)
     return namespace

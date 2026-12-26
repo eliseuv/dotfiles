@@ -41,6 +41,7 @@ from urllib.parse import unquote
 import agent_sessions
 import host_client
 import host_pages
+from operations import Operations
 
 # Keys each entry of a section needs. A config that lacks one, or names a
 # machine with no probe, stops svcctl at startup saying so, rather than as a
@@ -98,8 +99,8 @@ host_client.ssh_key = ssh_key = sys.argv[3] if len(sys.argv) > 3 else None
 
 ACTIONS = {"start", "stop", "restart"}
 SWITCH_ACTIONS = {
-    op["action"]: op["unit"] + ".service"
-    for op in json.loads(Path(__file__).with_name("switches.json").read_text()).values()
+    op["action"]: kind
+    for kind, op in json.loads(Path(__file__).with_name("switches.json").read_text()).items()
 }
 # A switch started from here that hasn't begun to run this long after is
 # taken not to have started at all.
@@ -156,6 +157,7 @@ remote_switch_detail = {name: None for name in remote_switch}
 # haven't been seen to end: `previous` is the run before, so its result isn't
 # taken for the new one's. See track_switch().
 pending_switch = {}
+operations = Operations()
 
 # One watcher per SSH target, shared across every tile on the machine.
 tailscale_state = {name: "unknown" for name in tailscalable}
@@ -453,7 +455,7 @@ def parse_switch(output):
     # which tell neither the run nor its detail. `detail` is the status the
     # host keeps of the run, only once it's this run's.
     try:
-        status = json.loads(output)
+        status = json.loads(output) if isinstance(output, str) else output
     except ValueError:
         return switch_state(output), None, None
     if not isinstance(status, dict) or "ActiveState" not in status:
@@ -485,6 +487,14 @@ def begin_switch(name, before):
 
 
 def track_switch(name, state, detail, run):
+    state, detail = reconcile_switch(name, state, detail, run)
+    pending = pending_switch.get(name)
+    if not pending or pending.get("seen"):
+        operations.observe(name, state, detail, run)
+    return state, detail
+
+
+def reconcile_switch(name, state, detail, run):
     # A switch started from here counts as switching until its run is seen:
     # `start --no-block` returns before the run begins, and until it does the
     # unit still shows the run before, idle or failed.
@@ -494,6 +504,8 @@ def track_switch(name, state, detail, run):
     if state == "switching" or (run is not None and run != pending["previous"]):
         pending["seen"] = True
     if state == "switching":
+        return state, detail
+    if state == "unknown":
         return state, detail
     if pending.get("seen"):
         pending_switch.pop(name, None)
@@ -510,12 +522,22 @@ def track_switch(name, state, detail, run):
 
 def snapshot(target):
     body = host_client.request_json(target, "status")
-    if not isinstance(body, dict) or not isinstance(body.get("units"), dict):
+    if (not isinstance(body, dict) or not isinstance(body.get("units"), dict)
+            or not isinstance(body.get("capabilities", []), list)):
         raise ValueError("invalid host status")
     host_info[target.get("machine")] = {
         key: body.get(key) for key in ("generation", "uptime", "capabilities")
     } | {"fetched_at": time.time()}
     return body
+
+
+def host_summaries():
+    now = time.time()
+    return {
+        name: {**info, "age": max(0, now - info["fetched_at"])}
+        for name, target in switchable.items()
+        if (info := host_info.get(target.get("machine")))
+    }
 
 
 # Share one local snapshot across requests less than
@@ -539,7 +561,7 @@ def local_status():
             report = snapshot({"hosts": []})
         except (ValueError, OSError, subprocess.TimeoutExpired):
             report = {}
-        reported = parse_switch(json.dumps(report.get("switch")))
+        reported = parse_switch(report.get("switch"))
         for name in local:
             switch[name] = track_switch(name, *reported)
         unit_states = {name: report.get("units", {}).get(unit, "unknown")
@@ -608,7 +630,7 @@ def watch_host(machine, target):
                 continue
             previous = remote_switch[name]
             output = report["switch"]
-            parsed = parse_switch(output if isinstance(output, str) else json.dumps(output))
+            parsed = parse_switch(output)
             state, detail = track_switch(name, *parsed)
             remote_switch[name], remote_switch_detail[name] = state, detail
             if previous in ("unknown", "switching") and state in ("idle", "failed"):
@@ -639,13 +661,32 @@ def config_request(name, token=None, *, rebase=False):
         return 404, {"error": "Unknown host"}
     if token is not None and not re.fullmatch("[a-f0-9]{64}", token):
         return 400, {"error": "Invalid config confirmation"}
-    action = "config-rebase" if rebase else "config-push"
-    command = "config-status" if token is None else f"{action} {token}"
+    if token is None:
+        return config_response(target, "config-status")
+    kind = "rebase" if rebase else "push"
+    if not operations.accept(name, kind):
+        return 409, {"error": "Another update is in progress."}
+    operations.update(name, "running", kind)
+    try:
+        status, body = config_response(target, f"config-{kind} {token}")
+    except Exception:
+        operations.update(name, "failed", kind, "Request unconfirmed")
+        raise
+    # Git diagnostics belong only in the authenticated response.
+    if status == 200:
+        operations.update(name, "succeeded", kind)
+    else:
+        operations.update(name, "failed", kind, "Request unconfirmed" if status >= 500 else "Request rejected")
+    return status, body
+
+
+def config_response(target, command):
     try:
         if target["hosts"] and not ssh_key:
             return 503, {"error": "No SSH key configured"}
         body = host_client.request_json(target, command, timeout=52)
-        if not isinstance(body, dict) or not ({"token", "pushed", "rebased", "error"} & body.keys()):
+        expected = {"config-status": "token", "config-push": "pushed", "config-rebase": "rebased"}
+        if not isinstance(body, dict) or not ({"error", expected[command.split()[0]]} & body.keys()):
             raise ValueError
         return (409 if "error" in body else 200), body
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -817,7 +858,8 @@ class Handler(BaseHTTPRequestHandler):
                 "tiles": states,
                 "switch": switch,
                 "switch_detail": switch_detail,
-                "hosts": {name: host_info.get(target.get("machine")) for name, target in switchable.items()},
+                "operations": operations.snapshot(),
+                "hosts": host_summaries(),
                 "tailscale": tailscale_state,
                 "ping": {name: probe_state[machine]["rtt"] for name, machine in machine_of.items()},
                 # Wake tiles: whether the machine answers on the LAN, where
@@ -862,9 +904,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if action in SWITCH_ACTIONS and name in switchable:
             target = switchable[name]
-            started = self.host_action(target, action)
+            if not operations.accept(name, SWITCH_ACTIONS[action]):
+                return self.reply(409, {"error": "Another update is in progress."})
+            started = None
+            try:
+                started = self.host_action(target, action)
+            finally:
+                if not started:
+                    operations.update(name, "failed", "request-failed", "Request unconfirmed")
             if started:
                 begin_switch(name, started.stdout)
+                operations.update(name, "accepted", "starting")
                 if target["hosts"]:
                     remote_switch[name] = "switching"
                     remote_switch_detail[name] = None

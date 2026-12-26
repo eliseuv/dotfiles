@@ -108,7 +108,7 @@ let
         done | jq --slurp .
       }
 
-      # Like svcctl.py's remote_any(): each name in turn while ssh can't
+      # Like host_client.py's remote_any(): each name in turn while ssh can't
       # connect (255); any other exit is the forced command's answer. A host
       # not redeployed since it gained `tags` refuses the verb.
       remote_tags() {

@@ -16,6 +16,11 @@
   let configReport = null;
   let checkingConfig = false;
   let configAction = null;
+  let operation = null;
+  let capabilities = null;
+  const activeOperation = () => ["accepted", "running"].includes(operation?.state);
+  const activeGit = () => configAction || (activeOperation() && ["push", "rebase"].includes(operation.kind) ? operation.kind : null);
+  const supported = (action) => !capabilities || capabilities.includes(action);
   let comparison = null;
   let comparisonRequest = 0;
   let logLoading = false;
@@ -129,6 +134,19 @@
         if (request !== switchPollRequest) return;
         const wasOnline = online;
         setLiveAvailability(status.tiles?.[data.tile] ?? "unknown");
+        const previousGit = activeGit();
+        operation = status.operations?.[data.tile] ?? null;
+        capabilities = status.hosts?.[data.tile]?.capabilities;
+        if (previousGit && !activeGit()) {
+          checkConfig();
+          if (operation?.kind === previousGit) {
+            configResult.className = operation.state === "failed" ? "error" : "success";
+            const action = previousGit === "push" ? "Push" : "Rebase";
+            configResult.textContent = operation.state === "failed"
+              ? `${action} failed or could not be confirmed. Check the remote before retrying.`
+              : `${action} completed.`;
+          }
+        }
         const next = status.switch?.[data.tile] ?? "unknown";
         switchDetail = status.switch_detail?.[data.tile] ?? null;
         if (next === "switching") switchError = null;
@@ -152,7 +170,7 @@
       })
       .finally(() => {
         if (request === switchPollRequest)
-          switchTimer = setTimeout(pollSwitch, switchState === "switching" ? 3000 : 15000);
+          switchTimer = setTimeout(pollSwitch, switchState === "switching" || activeOperation() ? 3000 : 15000);
       });
   };
 
@@ -190,7 +208,11 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
 
   // The kind of the run the state is about; a status from before the units
   // recorded one is the full switch's.
-  const runKind = () => switchKinds[switchDetail?.kind] ? switchDetail.kind : requestedKind || "system";
+  const runKind = () => {
+    if (switchKinds[switchDetail?.kind]) return switchDetail.kind;
+    if (activeOperation() && switchKinds[operation.kind]) return operation.kind;
+    return requestedKind || "system";
+  };
 
   const confirmation = document.getElementById("confirmation");
   const confirmAction = (label, message) => new Promise(resolve => {
@@ -338,11 +360,15 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
   const renderActivity = (state) => {
     const detail = switchDetail || {};
     const stage = stageLabels[detail.stage] || detail.stage;
-    const label = { system: "Full switch", upgrade: "Full upgrade", home: "Home update", test: "System test + home" }[runKind()];
+    const label = switchKinds[runKind()].label;
     let outcome = "unknown";
     let heading = "Update status unavailable";
     let reason = "Refresh to check the host before trying again.";
-    if (requestingSwitch || !switchState) {
+    if (activeGit()) {
+      outcome = "switching";
+      heading = activeGit() === "rebase" ? "Rebasing local master…" : "Pushing configuration…";
+      reason = "";
+    } else if (requestingSwitch || !switchState) {
       heading = requestingSwitch ? "Submitting update…" : "Checking update status…";
       reason = "";
     } else if (switchError) {
@@ -383,7 +409,8 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
       if (node.textContent !== text) node.textContent = text;
     }
     const live = outcome === "switching";
-    const timestamp = live ? detail.started_at : detail.finished_at;
+    const timestamp = activeGit() ? (activeOperation() && operation.started_at)
+      : live ? detail.started_at : detail.finished_at;
     const hasRun = live || outcome === "failed" || outcome === "success";
     document.getElementById("run-time").textContent = hasRun && timestamp
       ? `${live ? "Started" : "Finished"} ${date(timestamp)}` : "";
@@ -397,7 +424,7 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
       activity.dataset.run = run;
       expandActivity(!compact || switchOutput.open);
     }
-    renderStages(hasRun ? state : "unknown");
+    renderStages(hasRun && !activeGit() ? state : "unknown");
   };
 
   const renderSwitch = () => {
@@ -411,7 +438,7 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
       // Only the active action shows progress. All four share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
-      button.disabled = !online || !!configAction || !!requestingSwitch || !["idle", "failed"].includes(state);
+      button.disabled = !online || !supported(spec.action) || !!activeGit() || activeOperation() || !!requestingSwitch || !["idle", "failed"].includes(state);
       button.textContent = requestingSwitch === kind ? "Requesting…" : own === "switching" ? `${spec.label}…` : spec.label;
       button.title =
         own === "failed"
@@ -435,17 +462,17 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
 
   const configControls = () => {
     document.getElementById("config-panel").hidden = !data.switch;
-    checkButton.disabled = !online || checkingConfig || !!configAction;
-    const busy = checkButton.disabled || !configReport || !!requestingSwitch ||
+    checkButton.disabled = !online || checkingConfig || !!activeGit();
+    const busy = checkButton.disabled || activeOperation() || !configReport || !!requestingSwitch ||
       !["idle", "failed"].includes(switchState);
-    pushButton.disabled = busy || !!configReport.blocked;
-    rebaseButton.disabled = busy || configReport.rebase_blocked !== "";
-    rebaseButton.textContent = configAction === "rebase" ? "Rebasing…" : "Rebase";
-    pushButton.textContent = configAction === "push" ? "Pushing…" : "Push config";
+    pushButton.disabled = busy || !supported("config-push") || !!configReport.blocked;
+    rebaseButton.disabled = busy || !supported("config-rebase") || configReport.rebase_blocked !== "";
+    rebaseButton.textContent = activeGit() === "rebase" ? "Rebasing…" : "Rebase";
+    pushButton.textContent = activeGit() === "push" ? "Pushing…" : "Push config";
   };
 
   const checkConfig = async () => {
-    if (!online || !data?.switch || checkingConfig || configAction || document.querySelector("[data-view=overview]").hidden) return;
+    if (!online || !data?.switch || checkingConfig || activeGit() || document.querySelector("[data-view=overview]").hidden) return;
     checkingConfig = true;
     configReport = null;
     renderTree();
@@ -530,6 +557,8 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
       configResult.textContent = `${rebase ? "Rebase" : "Push"} unconfirmed. ${error.message}`;
     } finally {
       configAction = null;
+      operation = null;
+      pollSwitch();
       renderSwitch();
       checkConfig();
     }
@@ -968,7 +997,9 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   for (const [kind, spec] of Object.entries(switchKinds)) {
-    document.getElementById(spec.action).addEventListener("click", () => doSwitch(kind));
+    document.querySelector("#switch-panel .actions").append(
+      el("button", { type: "button", id: spec.action, onclick: () => doSwitch(kind) }, spec.label),
+    );
   }
 
   const picker = document.getElementById("hosts");

@@ -169,6 +169,8 @@
               fileset = nixpkgs.lib.fileset.unions [
                 ./tests
                 ./modules/home/core/shell/ai/ai-resume.py
+                ./modules/nixos/homelab/dashboard/switches.json
+                ./modules/nixos/services/host_status.py
                 (nixpkgs.lib.fileset.fileFilter (file: file.hasExt "py") ./modules/nixos/homelab/dashboard)
               ];
             }
