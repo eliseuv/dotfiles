@@ -196,7 +196,7 @@ user's runtime directory. The new ttyd tab passes a random ticket using
 `?arg=`. The launcher accepts exactly one ticket, consumes it once within
 45 seconds and runs `ai-resume --session`. The picker resolves the original
 directory and resume command on the host. Normal terminal links without a
-ticket still open the persistent herdr workspace.
+ticket still open the persistent zellij session.
 
 ### Processes
 

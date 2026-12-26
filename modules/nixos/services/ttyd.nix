@@ -17,7 +17,7 @@
 let
   cfg = config.my.services.ttyd;
   # ttyd appends each ?arg= as a separate argv element. Never pass those
-  # arguments to a shell as code or through to herdr.
+  # arguments to a shell as code or through to the multiplexer.
   terminal = pkgs.writeShellScript "dashboard-terminal" ''
     if [ "$#" -eq 0 ]; then
       # The home's mux-attach, so the dashboard and SSH share one session
@@ -63,7 +63,7 @@ in
       in
       {
         description = "ttyd web terminal";
-        # The user manager is what creates /run/user/<uid>, which herdr's
+        # The user manager is what creates /run/user/<uid>, which the multiplexer's
         # sockets and the session bus live in.
         requires = [ "user@${uid}.service" ];
         after = [

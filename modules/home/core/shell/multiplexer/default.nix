@@ -27,7 +27,7 @@ in
         "herdr"
       ]
     );
-    default = "herdr";
+    default = "zellij";
     description = "Multiplexer `mux-attach` attaches to; null for none.";
   };
 
