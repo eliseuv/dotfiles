@@ -391,10 +391,9 @@ You can still browse cached generation history and previously fetched
 comparisons. Windows and unavailable status checks have separate notices.
 
 Host tiles show reachability, uptime, updates in progress and failures,
-including failed pushes. Open **Manage** for the latest result and choose
-**View switch output** for the journal.
-Choose **Details** to expand a successful run. Active runs, failures and
-failed pushes stay expanded.
+including failed pushes. Open **Manage** and expand **Recent switch output**
+below the update stages to read the journal. For a successful run, open
+**Details** first. Active runs, failures and failed pushes stay expanded.
 If the request itself fails or the outcome is unknown, refresh before retrying.
 
 **Overview** uses the commit graph to show where the running generation
@@ -469,7 +468,7 @@ forced. The service pushes with the host's own deploy key (see
 [Deploy keys](#deploy-keys)), never the primary user's SSH agent, and gives
 up after 30 seconds. A failed push leaves the switch successful and appears
 separately on the tile and host page, with its kind (network, key refused,
-refs rejected, key missing) in the tooltip. Check **View switch output**
+refs rejected, key missing) in the tooltip. Check **Recent switch output**
 for Git's error.
 
 Hosts also export the raw tag object to `/var/lib/dotfiles-switch/tags`.

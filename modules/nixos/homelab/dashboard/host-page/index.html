@@ -106,12 +106,6 @@
             <button id="system-test" type="button">System test</button>
             <button id="home-switch" type="button">Home only</button>
           </div>
-          <details id="switch-output">
-            <summary>Recent switch output</summary>
-            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
-            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
-            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
-          </details>
         </section>
       </div>
       <section id="activity" class="card" aria-label="Update activity" hidden>
@@ -126,8 +120,13 @@
             <span id="duration"></span>
           </div>
           <ol id="stages" aria-label="Switch stages" hidden></ol>
+          <details id="switch-output">
+            <summary>Recent switch output</summary>
+            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
+            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
+            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
+          </details>
         </div>
-        <button type="button" id="inspect" hidden>View switch output</button>
       </section>
       <div data-view="overview">
         <section class="card" id="summary" aria-labelledby="config-title">

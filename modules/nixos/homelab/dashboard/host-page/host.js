@@ -127,19 +127,21 @@
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((status) => {
         if (request !== switchPollRequest) return;
+        const wasOnline = online;
         setLiveAvailability(status.tiles?.[data.tile] ?? "unknown");
         const next = status.switch?.[data.tile] ?? "unknown";
         switchDetail = status.switch_detail?.[data.tile] ?? null;
         if (next === "switching") switchError = null;
         // A finished switch made a new generation; fetch it now rather than
         // at the next background refresh.
-        if (switchState === "switching" && next !== "switching") {
+        const finished = switchState === "switching" && next !== "switching";
+        if (finished) {
           load(true);
           checkConfig();
-          if (document.getElementById("switch-output").open) loadLog();
         }
         switchState = next;
         renderSwitch();
+        if (finished || !wasOnline) loadLog();
       })
       .catch(() => {
         if (request !== switchPollRequest) return;
@@ -310,10 +312,13 @@
     "home-others": "switching the other users' homes",
   };
 
+  const activity = document.getElementById("activity");
+  const switchOutput = document.getElementById("switch-output");
   const activityToggle = document.getElementById("activity-toggle");
   const activityDetails = document.getElementById("activity-details");
   const expandActivity = (open) => {
     activityDetails.hidden = !open;
+    if (!open) switchOutput.open = false;
     activityToggle.setAttribute("aria-expanded", String(open));
     activityToggle.textContent = open ? "Hide" : "Details";
   };
@@ -360,7 +365,6 @@
       reason = "The switch service is idle. No completed result was reported.";
     }
 
-    const activity = document.getElementById("activity");
     activity.dataset.outcome = outcome;
     // Avoid repeating the same announcement on every poll.
     for (const [id, text] of [["outcome", heading], ["reason", reason]]) {
@@ -380,15 +384,14 @@
     const run = compact ? `${runKind()}-${detail.finished_at}` : "";
     if (activity.dataset.run !== run) {
       activity.dataset.run = run;
-      expandActivity(!compact);
+      expandActivity(!compact || switchOutput.open);
     }
-    document.getElementById("inspect").hidden = outcome !== "failed" && !live && !pushFailed;
     renderStages(hasRun ? state : "unknown");
   };
 
   const renderSwitch = () => {
     document.getElementById("switch-panel").hidden = !online || !data.switch;
-    document.getElementById("activity").hidden = !online || !data.switch || Object.hasOwn(liveViews, location.hash);
+    activity.hidden = !online || !data.switch || Object.hasOwn(liveViews, location.hash);
     if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
@@ -827,7 +830,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   const scheduleLog = () => {
-    if (!online || document.querySelector("[data-view=overview]").hidden || !document.getElementById("switch-output").open || switchState !== "switching") {
+    if (activity.hidden || !switchOutput.open || switchState !== "switching") {
       clearTimeout(logTimer);
       logTimer = null;
     } else if (logTimer === null && !logLoading) {
@@ -836,7 +839,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   const loadLog = async () => {
-    if (!online || logLoading || !data?.switch) return;
+    if (!online || logLoading || !data?.switch || activity.hidden || !switchOutput.open) return;
     logLoading = true;
     const status = document.getElementById("log-status");
     status.textContent = "Fetching output…";
@@ -918,7 +921,6 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     if (online) {
       if (reconnecting) load(true);
       checkConfig();
-      if (document.getElementById("switch-output").open) loadLog();
     }
   };
 
@@ -936,12 +938,12 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
       } else link.removeAttribute("aria-current");
     }
     for (const panel of document.querySelectorAll("[data-view]")) panel.hidden = "#" + panel.dataset.view !== view;
-    document.getElementById("activity").hidden = !online || !data?.switch || Object.hasOwn(liveViews, view);
+    activity.hidden = !online || !data?.switch || Object.hasOwn(liveViews, view);
     sessions.show(view === "#sessions" && online ? data.tile : null);
     processes.show(view === "#processes" && online ? data.tile : null);
     if (view === "#overview") checkConfig();
     if (view === "#history" && data) renderGenerations();
-    if (view === "#overview" && document.getElementById("switch-output").open) loadLog();
+    if (switchOutput.open) loadLog();
     scheduleLog();
   };
 
@@ -996,22 +998,9 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   });
   document.getElementById("package-search").addEventListener("input", renderComparison);
   document.getElementById("change-kind").addEventListener("change", renderComparison);
-  document.getElementById("inspect").addEventListener("click", () => {
-    const output = document.getElementById("switch-output");
-    const reveal = () => {
-      if (output.open) loadLog();
-      else output.open = true;
-      output.querySelector("summary").focus();
-      output.scrollIntoView({ block: "start" });
-    };
-    if (document.querySelector("[data-view=overview]").hidden) {
-      window.addEventListener("hashchange", reveal, { once: true });
-      location.hash = "overview";
-    } else reveal();
-  });
   document.getElementById("refresh-log").addEventListener("click", loadLog);
-  document.getElementById("switch-output").addEventListener("toggle", () => {
-    if (document.getElementById("switch-output").open) loadLog();
+  switchOutput.addEventListener("toggle", () => {
+    if (switchOutput.open) loadLog();
     else { clearTimeout(logTimer); logTimer = null; }
   });
   document.getElementById("title").textContent = host;
