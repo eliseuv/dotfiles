@@ -70,9 +70,9 @@ class ConfigPush(TestCase):
         self.assertEqual(self.compare()["ahead"], 0)
         self.assertTrue(self.compare()["blocked"])
 
-    def test_live_remote_and_divergence(self):
-        original = self.git("rev-parse", "origin/master")
+    def advance_origin(self):
         self.git("clone", "-q", "../remote.git", "../other")
+        Path("../other/config").write_text("upstream\n")
         self.git(
             "-C",
             "../other",
@@ -81,11 +81,91 @@ class ConfigPush(TestCase):
             "-c",
             "user.email=o@example.invalid",
             "commit",
-            "-qm",
+            "-qam",
             "remote",
-            "--allow-empty",
         )
         self.git("-C", "../other", "push", "-q", "origin", "master")
+
+    def rebase(self, report):
+        with patch.object(config, "ensure_idle") as idle:
+            result = config.serve("host", "config-rebase " + report["token"])
+            idle.assert_called_once()
+            return result
+
+    def test_rebase_fast_forward_without_deploy_key(self):
+        self.advance_origin()
+        report = self.compare()
+        self.assertFalse(report["rebase_blocked"])
+        with patch.dict(os.environ):
+            os.environ.pop("DOTFILES_PUSH_URL")
+            self.assertEqual(self.rebase(report)["rebased"], report["remote"])
+        self.assertEqual(Path("config").read_text(), "upstream\n")
+        with self.assertRaisesRegex(ValueError, "already contains"):
+            self.rebase(self.compare())
+
+    def test_rebase_replays_without_push_or_retag(self):
+        self.advance_origin()
+        Path("local").write_text("mine")
+        self.git("add", "local")
+        self.git("commit", "-qm", "local")
+        self.git("tag", "host-7")
+        Path("untracked").write_text("private")
+        report = self.compare()
+        result = self.rebase(report)
+        self.assertEqual(self.git("rev-parse", "HEAD"), result["rebased"])
+        self.assertEqual(self.git("rev-parse", "HEAD^"), report["remote"])
+        self.assertEqual(self.git("rev-parse", "host-7"), report["local"])
+        self.assertEqual(
+            self.git("--git-dir=../remote.git", "rev-parse", "master"), report["remote"]
+        )
+        self.assertEqual(Path("local").read_text(), "mine")
+        self.assertEqual(Path("untracked").read_text(), "private")
+
+    def test_rebase_conflict_aborts(self):
+        self.advance_origin()
+        Path("config").write_text("mine\n")
+        self.git("commit", "-qam", "local")
+        report = self.compare()
+        with self.assertRaisesRegex(ValueError, "aborted.*config"):
+            self.rebase(report)
+        self.assertEqual(self.git("rev-parse", "HEAD"), report["local"])
+        self.assertEqual(self.git("branch", "--show-current"), "master")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(Path("config").read_text(), "mine\n")
+        self.assertFalse(config.operation_in_progress())
+
+    def test_rebase_rejects_stale_dirty_or_busy_checkout(self):
+        self.advance_origin()
+        report = self.compare()
+        with patch.object(config, "ensure_idle", side_effect=ValueError("busy")):
+            with self.assertRaisesRegex(ValueError, "busy"):
+                config.serve("host", "config-rebase " + report["token"])
+        Path("config").write_text("edit")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.rebase(report)
+        with self.assertRaisesRegex(ValueError, "tracked edits"):
+            self.rebase(self.compare())
+        self.git("add", "config")
+        Path("config").write_text("original\n")
+        with self.assertRaisesRegex(ValueError, "tracked edits"):
+            self.rebase(self.compare())
+        self.assertEqual(self.git("show", ":config"), "edit")
+        self.assertEqual(self.git("rev-parse", "HEAD"), report["local"])
+
+    def test_rebase_requires_master_and_preserves_existing_operation(self):
+        self.advance_origin()
+        marker = Path(".git/rebase-merge")
+        marker.mkdir()
+        with self.assertRaisesRegex(ValueError, "current Git operation"):
+            self.rebase(self.compare())
+        marker.rmdir()
+        self.git("checkout", "-qb", "topic")
+        with self.assertRaisesRegex(ValueError, "Check out master"):
+            self.rebase(self.compare())
+
+    def test_live_remote_and_divergence(self):
+        original = self.git("rev-parse", "origin/master")
+        self.advance_origin()
         self.assertEqual(self.compare()["behind"], 1)
         self.assertEqual(self.git("rev-parse", "origin/master"), original)
         self.git("commit", "--allow-empty", "-qm", "local")
@@ -247,3 +327,12 @@ class ConfigPush(TestCase):
         handler.path += "/" + "a" * 64
         ns["Handler"].do_POST(handler)
         self.assertEqual(remote.call_args.args[1], "config-push " + "a" * 64)
+        handler.path = "/api/svc/config/Host/rebase/" + "b" * 64
+        remote.return_value = subprocess.CompletedProcess([], 0, '{"rebased":"rev"}', "")
+        ns["Handler"].do_POST(handler)
+        self.assertEqual(remote.call_args.args[1], "config-rebase " + "b" * 64)
+        handler.reply.assert_called_with(200, {"rebased": "rev"})
+        remote.reset_mock()
+        handler.path = "/api/svc/config/Host/rebase/invalid"
+        ns["Handler"].do_POST(handler)
+        remote.assert_not_called()

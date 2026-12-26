@@ -751,13 +751,14 @@ def answering_errors(method):
     return wrapper
 
 
-def config_request(name, token=None):
+def config_request(name, token=None, *, rebase=False):
     target = switchable.get(name)
     if target is None:
         return 404, {"error": "Unknown host"}
     if token is not None and not re.fullmatch("[a-f0-9]{64}", token):
         return 400, {"error": "Invalid config confirmation"}
-    command = "config-status" if token is None else "config-push " + token
+    action = "config-rebase" if rebase else "config-push"
+    command = "config-status" if token is None else f"{action} {token}"
     try:
         if target["hosts"]:
             if not ssh_key:
@@ -768,7 +769,7 @@ def config_request(name, token=None):
             body = json.loads(result.stdout)
         else:
             body = config_push.request(command)
-        if not isinstance(body, dict) or not ({"token", "pushed", "error"} & body.keys()):
+        if not isinstance(body, dict) or not ({"token", "pushed", "rebased", "error"} & body.keys()):
             raise ValueError
         return (409 if "error" in body else 200), body
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -987,6 +988,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.strip("/").split("/")
         if len(parts) == 6 and parts[:3] == ["api", "svc", "sessions"]:
             return self.reply(*session_request(unquote(parts[3]), " ".join(parts[4:])))
+        if len(parts) == 6 and parts[:3] == ["api", "svc", "config"] and parts[4] == "rebase":
+            return self.reply(*config_request(unquote(parts[3]), parts[5], rebase=True))
         if len(parts) == 5 and parts[:3] == ["api", "svc", "config"]:
             return self.reply(*config_request(unquote(parts[3]), parts[4]))
         if len(parts) == 7 and parts[:3] == ["api", "svc", "processes"]:

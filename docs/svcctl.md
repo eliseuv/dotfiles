@@ -151,6 +151,7 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/usage` | GET | no | `{cores, memory_total, services: [{unit, label, cpu, memory, tasks, read, write}]}` from the cgroup tree |
 | `/api/svc/tiles` | GET | no | `{tiles, tailnet}` from the config |
 | `/api/svc/config/<tile>` | GET | tailnet only | Local and remote master revisions, ahead/behind counts, tracked changes, missing tags and a confirmation token |
+| `/api/svc/config/<tile>/rebase/<token>` | POST | tailnet only | Rebase clean local master onto the confirmed remote revision |
 | `/api/svc/config/<tile>/<token>` | POST | tailnet only | Recheck the comparison, commit tracked edits as WIP and push master and missing generation tags atomically |
 | `/api/svc/sessions/summary/<tile>` | GET | tailnet only | Working, running and waiting counts for authenticated tiles |
 | `/api/svc/sessions/<tile>` | GET | tailnet only | Recent session metadata and Remote Control status |
@@ -168,16 +169,18 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 refuses with 403 before it can ask. See
 [Enforcement layers](#enforcement-layers).
 
-### Manual config pushes
+### Manual config rebases and pushes
 
 The host's `dashboard-config.socket` accepts requests from the dashboard
 agent only. Its service runs as the primary user inside the checkout.
 The comparison queries the push destination directly and fetches missing
 history without moving tracking refs. The token covers the destination,
-revisions, tracked diff and proposed tags. Before committing, the service
-rechecks that token and all three switch units. The push uses explicit object IDs,
-never forces a ref and leaves the switch result alone. Git authentication uses
-the same SSH agent as the automated switch push.
+revisions, tracked diff and proposed tags. Under the same checkout lock as
+the switch pull step, the service rechecks that token and all three switch
+units. Rebase requires master, a clean index and tracked files, and no
+unfinished Git operation. It uses the confirmed remote commit directly and
+aborts on conflicts. Only push requires the host deploy key. It uses
+explicit object IDs, never forces a ref and leaves the switch result alone.
 
 ### Agent sessions
 
@@ -422,7 +425,7 @@ signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 | Enabled by | Verbs |
 |---|---|
 | `remotePowerOff` | `poweroff`, `reboot` |
-| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `switch-status`, `switch-log`, `config-status`, `config-push TOKEN`, `sessions`, `session-ticket TOOL UUID`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
+| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `switch-status`, `switch-log`, `config-status`, `config-rebase TOKEN`, `config-push TOKEN`, `sessions`, `session-ticket TOOL UUID`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
 | `remoteTailscale` | `tailscale-on`, `tailscale-off`, `tailscale-status` |
 | `remoteUnits` | `start`, `stop`, `restart` or `status` `<unit>`, for each listed unit |
 

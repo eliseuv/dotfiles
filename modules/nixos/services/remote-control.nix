@@ -81,8 +81,8 @@ let
         ${switchStatus}
         exec ${systemctl} start --no-block ${homeSwitchUnit}
         ;;
-      config-status|config-push\ *)
-        if [[ $SSH_ORIGINAL_COMMAND == config-status || $SSH_ORIGINAL_COMMAND =~ ^config-push\ [a-f0-9]{64}$ ]]; then
+      config-status|config-push\ *|config-rebase\ *)
+        if [[ $SSH_ORIGINAL_COMMAND == config-status || $SSH_ORIGINAL_COMMAND =~ ^config-(push|rebase)\ [a-f0-9]{64}$ ]]; then
           exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/config_push.py} "$SSH_ORIGINAL_COMMAND"
         fi
         exit 1

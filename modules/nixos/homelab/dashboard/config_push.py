@@ -1,4 +1,4 @@
-"""Compare and publish the host checkout as its primary user."""
+"""Compare, rebase and publish the host checkout as its primary user."""
 
 import fcntl
 import hashlib
@@ -63,6 +63,33 @@ def git(*args, timeout=12):
 
 def edits(*revisions):
     return git("diff", "--binary", "--no-ext-diff", "--no-textconv", *revisions, "--")
+
+
+def operation_in_progress():
+    return any(
+        Path(git("rev-parse", "--git-path", marker).decode().strip()).exists()
+        for marker in (
+            "MERGE_HEAD",
+            "CHERRY_PICK_HEAD",
+            "REVERT_HEAD",
+            "sequencer",
+            "rebase-merge",
+            "rebase-apply",
+        )
+    )
+
+
+def rebase_blocked(branch, behind, changed):
+    if branch != "master":
+        return "Check out master on the host first."
+    if not behind:
+        return "Local master already contains origin/master."
+    if operation_in_progress():
+        return "Finish the current Git operation first."
+    # Staged edits can cancel unstaged edits in the combined diff against HEAD.
+    if changed or git("status", "--porcelain", "--untracked-files=no"):
+        return "Commit or stash tracked edits on the host before rebasing."
+    return ""
 
 
 def compare(host, *, history=False):
@@ -152,6 +179,7 @@ def compare(host, *, history=False):
         "files": files[:20],
         "tags": [ref.removeprefix("refs/tags/") for ref in tags],
         "blocked": blocked,
+        "rebase_blocked": rebase_blocked(branch, behind, changed),
     }
     identity = json.dumps([destination, report, tags], sort_keys=True).encode()
     report["token"] = hashlib.sha256(identity + diff).hexdigest()
@@ -175,15 +203,8 @@ def publish(host, token, *, check_idle):
     check_idle()
     revision = report["local"]
     if report["changed"]:
-        for marker in (
-            "MERGE_HEAD",
-            "CHERRY_PICK_HEAD",
-            "REVERT_HEAD",
-            "rebase-merge",
-            "rebase-apply",
-        ):
-            if Path(git("rev-parse", "--git-path", marker).decode().strip()).exists():
-                raise ValueError("Finish the current Git operation first.")
+        if operation_in_progress():
+            raise ValueError("Finish the current Git operation first.")
         git(
             "commit",
             "--quiet",
@@ -219,6 +240,38 @@ def publish(host, token, *, check_idle):
             raise ValueError(f"WIP {revision[:8]} committed locally. {exc}") from exc
         raise
     return {"pushed": revision, "tags": report["tags"]}
+
+
+def rebase(host, token):
+    report = compare(host)[0]
+    if report["token"] != token:
+        raise ValueError("Checkout or remote changed. Check the remote again.")
+    if report["rebase_blocked"]:
+        raise ValueError(report["rebase_blocked"])
+    ensure_idle()
+    if (
+        git("symbolic-ref", "HEAD").decode().strip() != MASTER
+        or git("rev-parse", "HEAD").decode().strip() != report["local"]
+    ):
+        raise ValueError("Checkout changed. Check the remote again.")
+    # Use the exact tip checked above. The local tracking ref may be stale.
+    try:
+        git("rebase", "--no-autostash", "--no-update-refs", report["remote"])
+    except ValueError as exc:
+        try:
+            conflicts = git("diff", "--name-only", "--diff-filter=U", "-z")
+        except ValueError:
+            conflicts = b""
+        try:
+            git("rebase", "--abort")
+        except ValueError:
+            raise ValueError(
+                "Rebase failed. Check Git status on the host before retrying."
+            ) from exc
+        files = conflicts.decode(errors="replace").strip("\0").split("\0")
+        reason = " Conflicts in " + ", ".join(files[:10]) + "." if conflicts else ""
+        raise ValueError("Rebase aborted." + reason) from exc
+    return {"rebased": git("rev-parse", "--verify", MASTER).decode().strip()}
 
 
 def request(command):
@@ -304,18 +357,24 @@ def commit_tree(local, remote, running, remote_refs):
 def serve(host, command):
     if command == "config-status":
         return compare(host, history=True)[0]
-    match = re.fullmatch(r"config-push ([0-9a-f]{64})", command)
+    match = re.fullmatch(r"config-(push|rebase) ([0-9a-f]{64})", command)
     if not match:
         raise ValueError("Invalid config action.")
-    if "DOTFILES_PUSH_URL" not in os.environ:
-        raise ValueError("No deploy key is configured on this host. See the README.")
-    if not os.access(os.environ.get("DOTFILES_PUSH_KEY", ""), os.R_OK):
-        raise ValueError("This host's deploy key is missing or unreadable.")
-    # Serialize manual pushes and the switch's initial checkout changes.
+    action, token = match.groups()
+    if action == "push":
+        if "DOTFILES_PUSH_URL" not in os.environ:
+            raise ValueError(
+                "No deploy key is configured on this host. See the README."
+            )
+        if not os.access(os.environ.get("DOTFILES_PUSH_KEY", ""), os.R_OK):
+            raise ValueError("This host's deploy key is missing or unreadable.")
+    # Serialize Git actions and the switch's initial checkout changes.
     lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return publish(host, match[1], check_idle=ensure_idle)
+        if action == "rebase":
+            return rebase(host, token)
+        return publish(host, token, check_idle=ensure_idle)
     except BlockingIOError as exc:
         raise ValueError("Another config operation is in progress.") from exc
     finally:
@@ -345,7 +404,7 @@ def ensure_idle():
         or any(s not in (b"inactive", b"failed") for s in states)
     ):
         raise ValueError(
-            "Cannot push while a switch is active or its state is unavailable."
+            "Cannot change the checkout while a switch is active or its state is unavailable."
         )
 
 

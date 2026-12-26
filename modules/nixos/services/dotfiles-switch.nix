@@ -504,7 +504,7 @@ in
       };
     };
     systemd.services."dashboard-config@" = {
-      description = "Compare or push the host configuration";
+      description = "Compare, rebase or push the host configuration";
       path = [
         pkgs.git
         pkgs.openssh
