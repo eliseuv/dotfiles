@@ -38,6 +38,25 @@ let
     red = "#f7768e";
   };
 
+  # Zellij replaces entire themes. Reuse the bundled theme and give both
+  # frame states its emphasis colors, changing only their base colors.
+  paneTheme = pkgs.runCommand "tokyo-night-panes.kdl" { } ''
+    awk '
+      /tokyo-night-dark/ { sub("tokyo-night-dark", "tokyo-night-panes") }
+      /frame_selected {/ { frame = 1 }
+      frame && $1 == "base" { $0 = "            base \"${palette.cyan}\"" }
+      { print }
+      frame { block = block $0 ORS }
+      frame && /}/ {
+        sub("frame_selected", "frame_unselected", block)
+        sub("${palette.cyan}", "${palette.divider}", block)
+        printf "%s", block
+        frame = 0
+      }
+    ' ${pkgs.zellij-unwrapped.src}/zellij-utils/assets/themes/tokyo-night-dark.kdl > "$out"
+    grep -q 'base "${palette.divider}"' "$out"
+  '';
+
   badge =
     color: label:
     "#[fg=$base,bg=${palette.${color}},bold] ${label} #[fg=${palette.${color}},bg=$night]";
@@ -183,6 +202,7 @@ in
 {
 
   xdg.configFile = {
+    "zellij/themes/tokyo-night-panes.kdl".source = paneTheme;
     "zellij/metrics".source = metrics;
     "zellij/plugins/zjstatus.wasm".source = zjstatus;
     "zellij/plugins/vim-zellij-navigator.wasm".source = pkgs.zellijPlugins.vim-zellij-navigator;
@@ -192,7 +212,7 @@ in
     enable = true;
 
     settings = {
-      theme = "tokyo-night-dark";
+      theme = "tokyo-night-panes";
       default_mode = "normal";
       default_layout = "tmux";
       scroll_buffer_size = 10000;
