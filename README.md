@@ -403,8 +403,11 @@ fresh host report (limited to once every 30 seconds per host).
 
 **Commit history** shows local master and live origin/master in one graph.
 The two lanes join at shared history. Each group shows up to four recent
-commits, plus the running generation’s commit when older. **Running #N**
-marks the recorded revision on local history. **Base** means the build also
+commits. Older entries include the running commit and each host’s highest
+numbered generation reachable from either tip. Every visible commit lists
+its generation tags from the checkout and live origin. Origin takes precedence
+if a tag points to different commits. These tags record past deployments.
+**Running #N** marks the recorded revision on local history. **Base** means the build also
 included uncommitted edits. If a rebase removed that revision from local
 master, the page says so. The graph requires updated config support on the
 target host.

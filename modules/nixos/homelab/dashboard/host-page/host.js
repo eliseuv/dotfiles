@@ -536,9 +536,14 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     };
     let marked = false;
     for (const side of ["local", "remote", "shared"]) {
-      const { commits, count, gap: skipped } = tree[side];
+      const { commits, count, positions, gap: skipped } = tree[side];
+      let next = 0;
       commits.forEach((sha, index) => {
-        if (index === commits.length - 1) gap(side, skipped);
+        // Older hosts only report a single gap before the running commit.
+        const position = positions?.[index] ?? index + (index === commits.length - 1 ? skipped : 0);
+        gap(side, position - next);
+        next = position + 1;
+        const tags = tree.tags?.[sha];
         const running = sha === rev && side !== "remote";
         marked ||= running;
         graph.append(el("li", { class: side + (running ? " deployed" : "") },
@@ -547,9 +552,11 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
             sha === local && el("span", { class: "local-ref" }, "Local"),
             sha === remote && el("span", { class: "remote-ref" }, "Remote"),
             running && el("strong", {}, `Running #${current.number}${dirty ? " · base" : ""}`)),
-          el("p", {}, tree.subjects[sha])));
+          el("p", {}, tree.subjects[sha]),
+          tags?.length && el("div", { class: "generation-tags" },
+            tags.map(tag => el("span", {}, tag)))));
       });
-      if (side !== "shared") gap(side, count - commits.length - skipped);
+      if (side !== "shared") gap(side, count - next);
     }
     panel.replaceChildren(el("h3", {}, "Commit history"), graph);
     if (rev && !marked) {

@@ -511,3 +511,17 @@ body:has(#confirmation[open]) { overflow: hidden; }
 #commit-tree .remote-ref { color: rgb(var(--portal-orange)); }
 #commit-tree .deployed { background-color: rgb(var(--green) / 0.09); }
 #commit-tree .deployed strong { color: rgb(var(--green)); }
+
+.generation-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+.generation-tags span {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.3rem;
+  background: var(--block-bg);
+  font: 0.8rem/1.5 var(--font-mono);
+}
