@@ -98,16 +98,6 @@
           </div>
         </dialog>
       </section>
-      <div data-view="overview">
-        <section class="card" id="switch-panel" hidden>
-          <h2>Controls</h2>
-          <div class="actions">
-            <button id="switch" type="button">Full switch</button>
-            <button id="system-test" type="button">System test</button>
-            <button id="home-switch" type="button">Home only</button>
-          </div>
-        </section>
-      </div>
       <section id="activity" class="card" aria-label="Update activity" hidden>
         <div id="switch-status" role="status" aria-atomic="true">
           <h2 id="outcome">Checking update status…</h2>
@@ -129,6 +119,14 @@
         </div>
       </section>
       <div data-view="overview">
+        <section class="card" id="switch-panel" hidden>
+          <h2>Controls</h2>
+          <div class="actions">
+            <button id="switch" type="button">Full switch</button>
+            <button id="system-test" type="button">System test</button>
+            <button id="home-switch" type="button">Home only</button>
+          </div>
+        </section>
         <section class="card" id="summary" aria-labelledby="config-title">
           <h2 id="config-title">Configuration</h2>
           <p id="report-error" class="error" hidden></p>
