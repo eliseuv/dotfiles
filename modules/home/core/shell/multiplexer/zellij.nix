@@ -125,7 +125,7 @@ let
 
         format_left = "{mode}#[fg=$violet,bg=$night,bold] 󰌢 {session}${divider}";
         format_center = "{tabs}";
-        format_right = "{command_metrics}${divider}{command_hostname}";
+        format_right = "{command_metrics}{command_hostname}";
         format_space = "#[bg=$night]";
         format_hide_on_overlength = "true";
         border_enabled = "false";
@@ -151,7 +151,7 @@ let
         tab_sync_indicator = " ";
         tab_bell_indicator = " ";
 
-        command_metrics_command = "${config.xdg.configHome}/zellij/metrics";
+        command_metrics_command = "${config.xdg.configHome}/zellij/metrics \"${divider}\"";
         command_metrics_format = "{stdout}";
         command_metrics_interval = "3";
         command_metrics_rendermode = "dynamic";

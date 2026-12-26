@@ -15,6 +15,7 @@ This repository contains my personal NixOS and Home Manager configuration, manag
 - **OS**: NixOS unstable (a host can follow stable with `my.host.channel`)
 - **Home Environment**: standalone Home Manager, driven by the same host spec as NixOS
 - **Shells**: nushell and zsh, switched with [`shell-toggle`](#shells)
+- **Zellij**: edit the rows in `show_metrics` in [zellij-metrics.sh](modules/home/core/shell/multiplexer/zellij-metrics.sh) to select and order header metrics. Each reader prints an integer or nothing when unavailable.
 - **Web Terminal**: `ttyd` for browser-based terminal access on headless nodes
 - **Secrets**: [sops-nix](https://github.com/Mic92/sops-nix)
 - **Editor**: Neovim
