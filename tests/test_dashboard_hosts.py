@@ -23,7 +23,9 @@ def definitions(name):
     """Load server definitions without CLI setup or starting background workers."""
     tree = ast.parse((DASHBOARD / name).read_text())
     tree.body = [node for node in tree.body if isinstance(
-        node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))]
+        node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))
+        or (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id in {"SWITCH_UNIT", "HOME_SWITCH_UNIT", "TEST_UNIT", "SWITCH_ACTIONS"})]
     namespace = {}
     exec(compile(tree, name, "exec"), namespace)
     return namespace
@@ -188,8 +190,6 @@ class SwitchLogTests(unittest.TestCase):
         self.ns.update(
             switchable={"Local": {"hosts": []}, "Remote": {"hosts": ["remote"], "user": "remote-control"}},
             ssh_key="test-key", remote_any=self.remote,
-            SWITCH_ACTIONS={"switch": "dotfiles-switch.service", "home-switch": "dotfiles-home-switch.service",
-                            "system-test": "dotfiles-system-test.service"},
             subprocess=types.SimpleNamespace(run=self.run, TimeoutExpired=subprocess.TimeoutExpired),
         )
 
@@ -206,6 +206,7 @@ class SwitchLogTests(unittest.TestCase):
         self.assertIn("--unit=dotfiles-switch.service", command)
         self.assertIn("--unit=dotfiles-home-switch.service", command)
         self.assertIn("--unit=dotfiles-system-test.service", command)
+        self.assertIn("--unit=dotfiles-upgrade.service", command)
         self.assertIn("--lines=300", command)
         self.assertIn("--boot", command)
         self.request("Remote")
@@ -234,9 +235,6 @@ class SwitchStartTests(unittest.TestCase):
         self.watched = []
         self.ns.update(
             switchable={"Local": {"hosts": []}, "Remote": {"hosts": ["remote"], "user": "remote-control"}},
-            SWITCH_ACTIONS={"switch": "dotfiles-switch.service",
-                            "home-switch": "dotfiles-home-switch.service",
-                            "system-test": "dotfiles-system-test.service"},
             SWITCH_STATUS=None, pending_switch={}, remote_switch={}, remote_switch_detail={},
             start_switch_watch=self.watched.append, forget_local_status=Mock(),
             time=types.SimpleNamespace(monotonic=lambda: 0.0),
@@ -263,6 +261,14 @@ class SwitchStartTests(unittest.TestCase):
             handler = self.post("system-test", name)
             self.assertEqual(handler.host_action.call_args.args[1:],
                              ("system-test", ["systemctl", "--no-block", "start", "dotfiles-system-test.service"]))
+            self.assertIn(name, self.ns["pending_switch"])
+        self.assertEqual(self.watched, ["Remote"])
+
+    def test_full_upgrade_local_and_remote(self):
+        for name in ("Local", "Remote"):
+            handler = self.post("upgrade", name)
+            self.assertEqual(handler.host_action.call_args.args[1:],
+                             ("upgrade", ["systemctl", "--no-block", "start", "dotfiles-upgrade.service"]))
             self.assertIn(name, self.ns["pending_switch"])
         self.assertEqual(self.watched, ["Remote"])
 

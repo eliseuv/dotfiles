@@ -158,7 +158,7 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/sessions/<tile>/<codex or claude>/<uuid>` | POST | tailnet only | One-use terminal launch ticket |
 | `/api/svc/processes/<tile>` | GET | tailnet only | Host CPU counters, RAM, swap, load and process snapshot |
 | `/api/svc/processes/<tile>/<TERM or KILL>/<pid>/<token>` | POST | tailnet only | Signal one process and report whether it exited within 700 ms |
-| `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of all three switch units, capped at 256 KiB |
+| `/api/svc/switch-log/<tile>` | GET | tailnet only | `{output, fetched_at, truncated}`: the last 300 journal lines of all four switch units, capped at 256 KiB |
 | `/api/svc/<action>/<tile>` | POST | tailnet only | `202 {"ok": true}` on success; see [Actions](#actions) |
 | `/api/svc/login` | GET | tailnet only | Asks the browser for the login, then redirects to `/` |
 | `/api/hosts/<host>[?refresh=1]` | GET | no | The cached report, uptime, addresses and deploy status |
@@ -176,7 +176,7 @@ agent only. Its service runs as the primary user inside the checkout.
 The comparison queries the push destination directly and fetches missing
 history without moving tracking refs. The token covers the destination,
 revisions, tracked diff and proposed tags. Under the same checkout lock as
-the switch pull step, the service rechecks that token and all three switch
+the switch pull step, the service rechecks that token and all four switch
 units. Rebase requires master, a clean index and tracked files, and no
 unfinished Git operation. It uses the confirmed remote commit directly and
 aborts on conflicts. Only push requires the host deploy key. It uses
@@ -296,10 +296,20 @@ An answer with a TTL between 65 and 128 is Windows: Linux and the NAS send
 
 ### Switch tracking
 
-Each host runs `dotfiles-switch.service`, `dotfiles-system-test.service` or
-`dotfiles-home-switch.service`. The units share one status. A system test
+Each host runs `dotfiles-switch.service`, `dotfiles-system-test.service`,
+`dotfiles-upgrade.service` or `dotfiles-home-switch.service`. The units
+share one status. A system test
 activates NixOS in test mode, then switches every user's Home Manager.
 It skips the system profile change, generation tag and push.
+
+Full upgrade requires a clean master checkout. The service records HEAD
+before the pull and runs the input update phase of `just upgrade` as the
+primary user. An unchanged HEAD ends the run with stage `unchanged`.
+Otherwise the service runs `just patches-check` before building and uses
+the full switch activation and home steps. A fixed root step runs `nh clean
+all --keep 4 --no-gcroots` before the usual tag and deploy-key push.
+No root step runs the checkout's Justfile.
+
 `switch-status` prints `{ActiveState, Result, InvocationID, last}`, where
 `last` is the status the unit keeps of its latest run: the stage it reached,
 its result (systemd's, or `interrupted` when the run ended before its last
@@ -335,6 +345,7 @@ connect or log in). Any other exit is the forced command's answer.
 | `wake` | `wake` | UDP magic packet to `255.255.255.255:9` | none |
 | `poweroff` | `wake` with `poweroff` | none | `poweroff`, to the LAN name only |
 | `reboot` | `reboot` | `systemctl --no-block --check-inhibitors=no reboot` (polkit) | `reboot` |
+| `upgrade` | `switch` | `systemctl --no-block start dotfiles-upgrade.service` (polkit) | `upgrade` |
 | `system-test` | `switch` | `systemctl --no-block start dotfiles-system-test.service` (polkit) | `system-test` |
 | `switch`, `home-switch` | `switch` | `systemctl --no-block start dotfiles-(home-)switch.service` (polkit) | `switch`, `home-switch` |
 | `tailscale-on`, `tailscale-off` | `tailscale` | none | same verb |
@@ -425,7 +436,7 @@ signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 | Enabled by | Verbs |
 |---|---|
 | `remotePowerOff` | `poweroff`, `reboot` |
-| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `switch-status`, `switch-log`, `config-status`, `config-rebase TOKEN`, `config-push TOKEN`, `sessions`, `session-ticket TOOL UUID`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
+| `dotfilesSwitch` | `switch`, `home-switch`, `system-test`, `upgrade`, `switch-status`, `switch-log`, `config-status`, `config-rebase TOKEN`, `config-push TOKEN`, `sessions`, `session-ticket TOOL UUID`, `processes`, `process-signal ACTION PID TOKEN`, `generations`, `diff N`, `compare A B`, `tags` |
 | `remoteTailscale` | `tailscale-on`, `tailscale-off`, `tailscale-status` |
 | `remoteUnits` | `start`, `stop`, `restart` or `status` `<unit>`, for each listed unit |
 
@@ -524,9 +535,9 @@ Troubleshooting:
 
 ## Known limitations
 
-- **Concurrent switch starts.** The three switch units exclude each other with
+- **Concurrent switch starts.** The four switch units exclude each other with
   `ExecCondition`, which two simultaneous starts can race. The dashboard
-  disables all three buttons while one runs, which is enough for a single
+  disables all four buttons while one runs, which is enough for a single
   operator.
 - **No read-only key.** The host pages read with the command key. A real
   boundary would be a second key pinned to a dispatcher that accepts only the

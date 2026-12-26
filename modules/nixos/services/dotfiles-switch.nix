@@ -6,10 +6,11 @@
 # of this host from root, through sudo. Like `just system-switch` it tags the
 # generation and attempts a push after success. The dashboard host can
 # publish missing tags if the host has no push access (see `finish`).
-# Unlike the Justfile it doesn't collect garbage.
+# dotfiles-upgrade.service also updates inputs, checks patches and cleans up
+# old generations, skipping activation and cleanup if HEAD did not move.
 #
 # Builds, git and Home Manager run as the primary user in their own checkout;
-# only activation and becoming the other users run as root, through systemd's
+# activation, switching other users and cleanup run as root through systemd’s
 # `+` prefix rather than sudo, so the user gains no passwordless sudo from
 # this.
 #
@@ -19,7 +20,7 @@
 #
 # dotfiles-home-switch.service is the same run without the system: pull, then
 # every user's home. dotfiles-system-test.service tests the current checkout
-# and switches every home without pulling, tagging or pushing. All three
+# and switches every home without pulling, tagging or pushing. All four
 # share a StateDirectory and report their kind in the latest status.
 #
 # Pushes use this host's deploy key alone (_deploy-key.nix), once
@@ -58,6 +59,9 @@ let
     set -uo pipefail
     name=$1
     shift
+    if [ "$SWITCH_KIND" = upgrade ] && [ -e "$RUNTIME_DIRECTORY/unchanged" ]; then
+      exit 0
+    fi
     dir=$STATE_DIRECTORY
     status=$(jq --compact-output --arg run "$INVOCATION_ID" \
       'select(.invocation == $run)' "$dir/status.json" 2>/dev/null)
@@ -91,11 +95,18 @@ let
     # branches unattended could strand its work instead.
     branch=$(git symbolic-ref --quiet --short HEAD) || fail "detached HEAD, not on master"
     [ "$branch" = master ] || fail "on branch $branch, not master"
+    if [ "$SWITCH_KIND" = upgrade ]; then
+      # A terminal upgrade may already own the lock. New ones check this unit.
+      exec 8>"$XDG_RUNTIME_DIR/dotfiles-upgrade.lock"
+      flock -n 8 || fail "another upgrade is already running"
+      git rev-parse HEAD > "$RUNTIME_DIRECTORY/before"
+    fi
     # Uncommitted changes become a commit of their own, kept after the switch
     # for the user to amend or squash, so the build is always of a commit.
     # Untracked files stay as they are: the flake doesn't see them anyway.
     # --no-verify: an unattended snapshot mustn't fail on a hook.
     if ! git diff --quiet || ! git diff --cached --quiet; then
+      [ "$SWITCH_KIND" != upgrade ] || fail "commit or stash tracked edits before upgrading"
       git add --update
       git commit --quiet --no-verify \
         --message "wip: uncommitted changes at dashboard switch on ${config.my.host.name}"
@@ -116,11 +127,38 @@ let
     fi
   '';
 
+  updateInputs = pkgs.writeShellScript "dotfiles-upgrade-inputs" ''
+    set -euo pipefail
+    before=$(cat "$RUNTIME_DIRECTORY/before")
+    git diff --quiet && git diff --cached --quiet || exit 1
+    ${lib.getExe pkgs.just} upgrade
+    after=$(git rev-parse HEAD)
+    if [ "$before" = "$after" ]; then
+      echo "upgrade: nothing changed, skipping switch"
+      touch "$RUNTIME_DIRECTORY/unchanged"
+    fi
+  '';
+
+  checkPatches = pkgs.writeShellScript "dotfiles-upgrade-patches" ''
+    exec ${lib.getExe pkgs.just} patches-check
+  '';
+
+  # Keep root out of the checkout and its Justfile.
+  clean = pkgs.writeShellScript "dotfiles-upgrade-clean" ''
+    cd / || exit 1
+    unset XDG_RUNTIME_DIR
+    export HOME=/root USER=root LOGNAME=root
+    exec ${lib.getExe pkgs.nh} clean all --keep 4 --no-gcroots
+  '';
+
   build = pkgs.writeShellScript "dotfiles-switch-build" ''
     set -euo pipefail
     # Pin the revision before the long build. Later local commits must not
     # get published by this run.
-    if [ "$SWITCH_KIND" = system ]; then
+    if [ "$SWITCH_KIND" = upgrade ]; then
+      git diff --quiet && git diff --cached --quiet || exit 1
+    fi
+    if [[ $SWITCH_KIND = system || $SWITCH_KIND = upgrade ]]; then
       [ "$(git symbolic-ref --quiet HEAD)" = refs/heads/master ] || exit 1
       git rev-parse --verify refs/heads/master > "$RUNTIME_DIRECTORY/revision"
     fi
@@ -175,7 +213,11 @@ let
       system=$(basename "$built")
       revision=$(cat ${revisionsDir}/"''${system%%-*}" 2>/dev/null)
     fi
-    if [ "$SWITCH_KIND" = system ] && [ -n "$built" ] && [ "$(readlink -f /nix/var/nix/profiles/system)" = "$built" ] \
+    publish=false
+    if [[ $SWITCH_KIND = system || ( $SWITCH_KIND = upgrade && ! -e $RUNTIME_DIRECTORY/unchanged ) ]]; then
+      publish=true
+    fi
+    if $publish && [ -n "$built" ] && [ "$(readlink -f /nix/var/nix/profiles/system)" = "$built" ] \
       && tagged=$(SWITCH_REVISION="$revision" ${lib.getExe pkgs.just} tag-gen); then
       read -r tag outcome <<<"$tagged"
       echo "dotfiles-switch: $tag $outcome"
@@ -198,18 +240,20 @@ let
     # command list, which it does when the switch re-executes it and the
     # running step's command line is no longer in the unit.
     stage=$(jq --raw-output '.stage // empty' <<<"$status")
-    if [ "$result" = success ] && [ "$stage" != "$SWITCH_FINAL_STAGE" ]; then
+    if [ "$SWITCH_KIND" = upgrade ] && [ "$result" = success ] && [ -e "$RUNTIME_DIRECTORY/unchanged" ]; then
+      status=$(jq '.stage = "unchanged"' <<<"$status")
+    elif [ "$result" = success ] && [ "$stage" != "$SWITCH_FINAL_STAGE" ]; then
       result=interrupted
       message="the run ended after ''${stage:-its start}, before $SWITCH_FINAL_STAGE; systemd dropped the remaining steps"
       echo "dotfiles-switch: $message" >&2
     fi
     push=""
     push_message=""
-    if [ "$result" = success ] && [ "$SWITCH_KIND" = system ] && [ -z "$revision" ]; then
+    if [ "$result" = success ] && $publish && [ -z "$revision" ]; then
       push=failed
       push_message="push failed: no revision recorded for this run"
       echo "dotfiles-switch: $push_message, switch succeeded" >&2
-    elif [ "$result" = success ] && [ "$SWITCH_KIND" = system ]; then
+    elif [ "$result" = success ] && $publish; then
       # Only this host's deploy key, never the primary user's agent: the push
       # must work with nobody logged in. A missing key, rejected ref or
       # unreachable remote must not turn a successful switch into a failure.
@@ -289,6 +333,7 @@ let
     system = "dotfiles-switch";
     home = "dotfiles-home-switch";
     test = "dotfiles-system-test";
+    upgrade = "dotfiles-upgrade";
   };
   # Oneshot units remain "activating" throughout their work.
   notRunning =
@@ -325,15 +370,9 @@ let
         script = homeSwitchOthers;
         root = true;
       };
-    in
-    {
       # record before activating: a failed activation has already made the
       # new system the profile, and often the running one.
-      system = [
-        {
-          name = "pull";
-          script = pull;
-        }
+      activation = [
         {
           name = "build";
           script = build;
@@ -349,6 +388,37 @@ let
         }
       ]
       ++ home;
+    in
+    {
+      system = [
+        {
+          name = "pull";
+          script = pull;
+        }
+      ]
+      ++ activation;
+      upgrade = [
+        {
+          name = "pull";
+          script = pull;
+        }
+        {
+          name = "update";
+          script = updateInputs;
+        }
+        {
+          name = "patches";
+          script = checkPatches;
+        }
+      ]
+      ++ activation
+      ++ [
+        {
+          name = "clean";
+          script = clean;
+          root = true;
+        }
+      ];
       test = [
         {
           name = "build";
@@ -418,6 +488,14 @@ let
         pkgs.nvd
         pkgs.ripgrep
         pkgs.sd
+      ]
+      ++ lib.optionals (kind == "upgrade") [
+        pkgs.gh
+        pkgs.gnused
+        pkgs.util-linux
+        pkgs.gawk
+        pkgs.rsync
+        config.systemd.package
       ];
       serviceConfig = {
         Type = "oneshot";
@@ -425,7 +503,7 @@ let
         WorkingDirectory = repo;
         RuntimeDirectory = units.${kind};
         # The run's status, for _switch-status.nix; read by remote-control
-        # and svcctl. Shared by all three units.
+        # and svcctl. Shared by all four units.
         StateDirectory = "dotfiles-switch";
         StateDirectoryMode = "0755";
         ExecCondition = notRunning kind;
@@ -537,6 +615,27 @@ in
       kind = "system";
       description = "Pull the dotfiles and switch to them";
     };
+
+    systemd.services.${units.upgrade} = lib.mkMerge [
+      (switchService {
+        kind = "upgrade";
+        description = "Update flake inputs and upgrade the system and homes";
+      })
+      (
+        let
+          uid = toString config.users.users.${user}.uid;
+        in
+        {
+          requires = [ "user@${uid}.service" ];
+          after = [ "user@${uid}.service" ];
+          environment = {
+            XDG_RUNTIME_DIR = "/run/user/${uid}";
+            GIT_TERMINAL_PROMPT = "0";
+            GH_PROMPT_DISABLED = "1";
+          };
+        }
+      )
+    ];
 
     systemd.services.${units.test} = switchService {
       kind = "test";

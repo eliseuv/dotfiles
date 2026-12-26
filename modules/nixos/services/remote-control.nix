@@ -23,6 +23,7 @@ let
   svcctlKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBkYyj2vQNoL702tMIZPdaLAXt6qNA9loALCYKBij9Sx svcctl@wheatley";
   systemctl = "${config.systemd.package}/bin/systemctl";
   switchUnit = "dotfiles-switch.service";
+  upgradeUnit = "dotfiles-upgrade.service";
   testUnit = "dotfiles-system-test.service";
   homeSwitchUnit = "dotfiles-home-switch.service";
   enabled =
@@ -73,6 +74,10 @@ let
         ${switchStatus}
         exec ${systemctl} start --no-block ${switchUnit}
         ;;
+      upgrade)
+        ${switchStatus}
+        exec ${systemctl} start --no-block ${upgradeUnit}
+        ;;
       system-test)
         ${switchStatus}
         exec ${systemctl} start --no-block ${testUnit}
@@ -101,7 +106,7 @@ let
         exit 1
         ;;
       switch-status) exec ${switchStatus} ;;
-      switch-log) exec ${config.systemd.package}/bin/journalctl --quiet --no-pager --boot --unit=${switchUnit} --unit=${homeSwitchUnit} --unit=${testUnit} --lines=300 --output=short-iso ;;
+      switch-log) exec ${config.systemd.package}/bin/journalctl --quiet --no-pager --boot --unit=${switchUnit} --unit=${homeSwitchUnit} --unit=${testUnit} --unit=${upgradeUnit} --lines=300 --output=short-iso ;;
       compare\ *)
         if [[ $SSH_ORIGINAL_COMMAND =~ ^compare\ ([0-9]+)\ ([0-9]+)$ ]]; then
           exec ${hostReport} compare "''${BASH_REMATCH[1]}" "''${BASH_REMATCH[2]}"
@@ -208,7 +213,7 @@ in
           if (
             action.id == "org.freedesktop.systemd1.manage-units" &&
             subject.user == "${user}" &&
-            ["${switchUnit}", "${homeSwitchUnit}", "${testUnit}"].indexOf(action.lookup("unit")) >= 0 &&
+            ["${switchUnit}", "${homeSwitchUnit}", "${testUnit}", "${upgradeUnit}"].indexOf(action.lookup("unit")) >= 0 &&
             action.lookup("verb") == "start"
           ) {
             return polkit.Result.YES;

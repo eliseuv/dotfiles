@@ -248,7 +248,7 @@ class ConfigPush(TestCase):
     def test_running_switch_blocks_wip(self):
         Path("config").write_text("edited")
         report = self.compare()
-        active = subprocess.CompletedProcess([], 0, b"inactive\ninactive\nactivating\n")
+        active = subprocess.CompletedProcess([], 0, b"inactive\ninactive\nactivating\ninactive\n")
         with (
             patch.object(config, "compare", return_value=(report, {}, b"")),
             patch("subprocess.run", return_value=active),
@@ -256,6 +256,13 @@ class ConfigPush(TestCase):
         ):
             config.serve("host", "config-push " + report["token"])
         self.assertEqual(self.git("rev-parse", "HEAD"), report["local"])
+
+    def test_upgrade_blocks_git_actions(self):
+        active = subprocess.CompletedProcess([], 0, b"inactive\ninactive\ninactive\nactivating\n")
+        with patch("subprocess.run", return_value=active) as run:
+            with self.assertRaisesRegex(ValueError, "switch is active"):
+                config.ensure_idle()
+            self.assertIn("dotfiles-upgrade.service", run.call_args.args[0])
 
     def test_busy_checkout(self):
         lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY)

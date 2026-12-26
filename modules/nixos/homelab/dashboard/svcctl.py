@@ -101,10 +101,15 @@ ACTIONS = {"start", "stop", "restart"}
 SWITCH_UNIT = "dotfiles-switch.service"
 HOME_SWITCH_UNIT = "dotfiles-home-switch.service"
 TEST_UNIT = "dotfiles-system-test.service"
-# POST action -> the unit it starts here, also the remote verb's. All three units
+# POST action -> the unit it starts here, also the remote verb's. All four units
 # share one status (services/dotfiles-switch.nix), so they're tracked as one
 # switch.
-SWITCH_ACTIONS = {"switch": SWITCH_UNIT, "home-switch": HOME_SWITCH_UNIT, "system-test": TEST_UNIT}
+SWITCH_ACTIONS = {
+    "switch": SWITCH_UNIT,
+    "home-switch": HOME_SWITCH_UNIT,
+    "system-test": TEST_UNIT,
+    "upgrade": "dotfiles-upgrade.service",
+}
 # switch-status (services/_switch-status.nix), for this host's own switch.
 SWITCH_STATUS = os.environ.get("SVCCTL_SWITCH_STATUS")
 # A switch started from here that hasn't begun to run this long after is

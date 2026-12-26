@@ -2,7 +2,8 @@
 # from the remote's tip. Failure (offline, dirty tree, conflicts) is not fatal.
 [private]
 pull:
-    -git pull --rebase
+    # The unattended upgrade already synced over HTTPS before updating inputs.
+    -if [ "${SWITCH_KIND:-}" != upgrade ]; then git pull --rebase; fi
 
 # A bare `update` or one naming aven also moves aven to its newest release
 # (see bump-aven); a failed lookup (offline) only skips that.
@@ -195,7 +196,7 @@ after-switch: record-gen commit-gen home-switch gc
 # Both would rebase and build the same checkout at once.
 [private]
 no-service-switch:
-    @! systemctl show --property=ActiveState --value dotfiles-switch.service dotfiles-home-switch.service dotfiles-system-test.service | grep -Ex 'activating|active|deactivating' || \
+    @! systemctl show --property=ActiveState --value dotfiles-switch.service dotfiles-home-switch.service dotfiles-system-test.service dotfiles-upgrade.service | grep -Ex 'activating|active|deactivating' || \
         (echo "a dashboard switch or test is running, wait for it" >&2 && exit 1)
 
 # Activate the system without a boot entry, then switch homes
@@ -224,10 +225,14 @@ upgrade:
     # before upgrade-run's dependencies, so a refused run never asks for sudo.
     # --close: only flock holds the lock, not upgrade-run's children, or
     # sudo-keepalive's background loop would hold it for up to 60s after.
+    # The dashboard unit owns the pull, patch check, activation and cleanup.
+    # Only the input update runs here in that case, without interactive sudo.
+    runner=upgrade-run
+    if [ "${SWITCH_KIND:-}" = upgrade ]; then runner=upgrade-inputs; fi
     status=0
     flock --nonblock --close --conflict-exit-code 75 \
         "${XDG_RUNTIME_DIR:-/tmp}/dotfiles-upgrade.lock" \
-        {{just_executable()}} upgrade-run || status=$?
+        {{just_executable()}} "$runner" || status=$?
     [ "$status" -ne 75 ] || echo "upgrade: another upgrade is already running" >&2
     exit "$status"
 
@@ -239,18 +244,24 @@ upgrade-run: no-service-switch sudo-keepalive
     git diff --quiet && git diff --cached --quiet || \
         { echo "upgrade: uncommitted changes present, commit first" >&2; exit 1; }
     before=$(git rev-parse HEAD)
-    {{just_executable()}} update
-    # The waybar flake module caches its count for 8h; the lock just
-    # changed (or was found current), so have it re-check now. Absent on
-    # hosts without the desktop.
-    waybar_check="$HOME/.config/waybar/scripts/check_flake_updates.sh"
-    [ ! -x "$waybar_check" ] || "$waybar_check" --refresh
+    {{just_executable()}} upgrade-inputs
     if [ "$before" = "$(git rev-parse HEAD)" ]; then
         echo "upgrade: nothing changed, skipping switch"
         exit 0
     fi
     {{just_executable()}} patches-check
     {{just_executable()}} system-switch
+
+[private]
+upgrade-inputs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{just_executable()}} update
+    # The waybar flake module caches its count for 8h; the lock just
+    # changed (or was found current), so have it re-check now. Absent on
+    # hosts without the desktop.
+    waybar_check="$HOME/.config/waybar/scripts/check_flake_updates.sh"
+    [ ! -x "$waybar_check" ] || "$waybar_check" --refresh
 
 # Pin a locally-packaged service (pkgs/<pkg>/pin.json) to the current HEAD
 # of the repo it points at, and commit that. No-op when already pinned
