@@ -136,19 +136,6 @@ button:enabled:hover, select:enabled:hover { border-color: rgb(var(--portal-blue
 }
 #switch:enabled:hover, #compare:enabled:hover { background: #ffb544; }
 dl, dd, ol { margin: 0; padding: 0; }
-.revision {
-  display: grid;
-  grid-template-columns: 11rem 10rem minmax(0, 1fr);
-  align-items: baseline;
-  gap: 0.25rem 1rem;
-  padding-block: 0.75rem;
-  border-bottom: 1px solid var(--card-border);
-}
-.revision dd:empty { display: none; }
-.revision dt { font-weight: 500; color: var(--text); font-size: 1rem; }
-#running .revision dd:empty { display: none; }
-.revision dt { font-weight: 600; }
-#config-panel { margin-top: 0; }
 #config-panel .bar { margin-top: 0.85rem; }
 #config-status { flex: 1 1 18rem; font-size: 0.9rem; }
 .facts { display: grid; gap: 0.5rem 1rem; grid-template-columns: auto 1fr; }
@@ -345,16 +332,13 @@ pre.error {
 }
 @media (max-width: 40rem) {
   .actions button { flex: 1 0 auto; }
-  .revision {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0 0.4rem;
-    padding-block: 0.25rem 0.6rem;
-  }
-  .revision a { display: inline-flex; align-items: center; min-height: 2.75rem; }
   #config-panel .actions { width: 100%; }
-  .revision dd:last-child { grid-column: 1 / -1; }
-  .revision .commit { font-size: 0.85rem; }
+  #switch-panel > .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #switch-panel > .actions button { min-height: 3rem; padding-inline: 0.4rem; }
+  #switch { grid-column: 1 / -1; }
   .facts { grid-template-columns: 1fr; gap: 0; }
   .facts dd + dt { margin-top: 0.6rem; }
   .card .toolbar label { flex-basis: 100%; }

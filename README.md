@@ -393,10 +393,9 @@ Choose **Details** to expand a successful run. Active runs, failures and
 failed pushes stay expanded.
 If the request itself fails or the outcome is unknown, refresh before retrying.
 
-**Overview** shows the running generation and its recorded commit alongside
-the host's local master and live origin/master. The running row identifies
-which commits match. For builds with uncommitted edits, the comparison
-uses the base commit. Expand tracked edits to review the files. **Check remote**
+**Overview** uses the commit graph to show where the running generation
+sits relative to local master and live origin/master. Expand tracked edits
+to review the files before committing them as WIP. **Check remote**
 refreshes the Git comparison, including ahead and behind counts and missing
 generation tags. **Refresh** also checks the switch service and requests a
 fresh host report (limited to once every 30 seconds per host).

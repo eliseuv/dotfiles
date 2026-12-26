@@ -437,17 +437,11 @@
     pushButton.textContent = pushingConfig ? "Pushing…" : "Push config";
   };
 
-  const revisionRow = (label, revision, ...details) =>
-    el("div", { class: "revision" },
-      el("dt", {}, label),
-      el("dd", {}, revision ? commit(revision, 10) : "Unknown"),
-      el("dd", {}, ...details));
-
   const checkConfig = async () => {
     if (!data?.switch || checkingConfig || pushingConfig || document.querySelector("[data-view=overview]").hidden) return;
     checkingConfig = true;
     configReport = null;
-    renderRunning();
+    renderTree();
     configControls();
     configSummary.replaceChildren();
     configStatus.classList.remove("error");
@@ -460,26 +454,20 @@
       }
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.token) throw new Error(body?.error || "Git comparison unavailable on this host.");
-      const { local, remote, branch, ahead, behind, tags, changed, files, blocked } = body;
-      const relation = ahead && behind ? `Local: ${ahead} ahead · ${behind} behind`
-        : ahead ? `Local is ${countLabel(ahead, "commit")} ahead`
-        : behind ? `Local is ${countLabel(behind, "commit")} behind`
-        : "Same commit as local master";
-      configSummary.replaceChildren(
-        revisionRow("Local master", local,
-          branch !== "master" && el("p", { class: "error" }, `Checked out: ${branch}`),
-          changed ? el("details", {},
-            el("summary", {}, `${countLabel(changed, "tracked file")} to commit as WIP`),
-            el("ul", {}, files.map(file => el("li", {}, file))),
-            changed > files.length && `and ${changed - files.length} more`)
-            : "No tracked edits",
-          tags.length > 0 && el("p", {}, `Tags to push: ${tags.join(", ")}`)),
-        revisionRow("Remote origin/master", remote, relation,
-          el("p", { class: "muted" }, `Checked ${new Date().toLocaleTimeString()}`)),
-      );
+      const { branch, ahead, behind, tags, changed, files, blocked } = body;
+      const relation = [ahead && `${ahead} ahead`, behind && `${behind} behind`].filter(Boolean).join(" · ");
+      configSummary.replaceChildren(...[
+        el("p", { class: "muted" }, relation && `Local ${relation} · `, `Checked ${new Date().toLocaleTimeString()}`),
+        branch !== "master" && el("p", { class: "error" }, `Checked out: ${branch}`),
+        changed && el("details", {},
+          el("summary", {}, `${countLabel(changed, "tracked file")} to commit as WIP`),
+          el("ul", {}, files.map(file => el("li", {}, file))),
+          changed > files.length && `and ${changed - files.length} more`),
+        tags.length && el("p", {}, `Tags to push: ${tags.join(", ")}`),
+      ].filter(Boolean));
       configStatus.textContent = blocked || "Push publishes master and generation tags without switching. Untracked files stay local.";
       configReport = body;
-      renderRunning();
+      renderTree();
     } catch (error) {
       configStatus.textContent = error.message;
       configStatus.classList.add("error");
@@ -500,7 +488,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     if (pushButton.disabled || configReport?.token !== token) return;
     pushingConfig = true;
     configReport = null;
-    renderRunning();
+    renderTree();
     renderSwitch();
     pushResult.className = "";
     pushResult.textContent = "Rechecking the checkout and pushing to origin…";
@@ -520,10 +508,12 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     }
   });
 
-  const renderTree = (current, rev, dirty) => {
+  const renderTree = () => {
     const panel = document.getElementById("commit-tree");
     panel.hidden = !configReport;
     if (!configReport) return;
+    const current = data.report && byPath(data.report.current);
+    const { rev, dirty } = splitRevision(current?.revision);
     const { tree, local, remote } = configReport;
     if (!tree) {
       panel.textContent = "Commit history unavailable on this host.";
@@ -559,42 +549,25 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
       if (side !== "shared") gap(side, count - next);
     }
     panel.replaceChildren(el("h3", {}, "Commit history"), graph);
-    if (rev && !marked) {
+    if (!rev) {
+      panel.append(el("p", { class: "muted" }, current
+        ? `No recorded commit for generation #${current.number}.` : "Running generation unavailable."));
+    } else if (!marked) {
       panel.append(el("p", { class: "muted" }, tree.running === rev
         ? `Running #${current.number} is outside local master’s history.`
         : "Running commit not shown. Refresh to check both reports."));
     }
   };
 
-  const renderRunning = () => {
-    const { report } = data;
-    const current = report && byPath(report.current);
-    const booted = report && byPath(report.booted);
-    const reboot = current && booted && current.kernel && booted.kernel && current.kernel !== booted.kernel;
-    const { rev, dirty } = splitRevision(current?.revision);
-    renderTree(current, rev, dirty);
-    let match = "";
-    if (rev && configReport) {
-      const local = rev === configReport.local;
-      const remote = rev === configReport.remote;
-      match = local && remote ? "Matches local and remote" : local ? "Matches local only"
-        : remote ? "Matches remote only" : "Differs from local and remote";
-    }
-    document.getElementById("running").replaceChildren(
-      revisionRow(current ? `Running #${current.number}` : "Running", rev,
-        !current ? (report ? "Generation not listed" : "No host report")
-          : !current.revision ? "No commit recorded"
-          : dirty ? [el("p", { class: "error" }, "Built with uncommitted edits"),
-            match && `Base commit: ${match.toLowerCase()}`] : match,
-        reboot && el("span", { class: "tag warn" }, "Reboot for new kernel")));
-  };
-
   const renderSummary = () => {
-    renderRunning();
+    renderTree();
     const { report, master, status, error } = data;
     const current = report && byPath(report.current);
     const booted = report && byPath(report.booted);
     const target = generations().find(g => g.number === status.generation);
+    const reboot = current?.kernel && booted?.kernel && current.kernel !== booted.kernel;
+    document.getElementById("reboot-warning").hidden = !reboot;
+    document.getElementById("summary").hidden = !data.switch && !error && !reboot;
     const warning = document.getElementById("report-error");
     warning.hidden = !error;
     warning.textContent = error ? (report ? "Showing cached host report. " : "Host report unavailable. ") + error : "";
@@ -604,7 +577,9 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     systems.replaceChildren(...[
       el("h2", {}, "System details"),
       el("dl", { class: "facts" },
-        el("dt", {}, "Running"), el("dd", {}, versions(current), current?.date && ` · created ${date(current.date)}`),
+        el("dt", {}, "Running"), el("dd", {},
+          !data.switch && current && [`#${current.number} · `, commit(current.revision), " · "],
+          versions(current), current?.date && ` · created ${date(current.date)}`),
         el("dt", {}, "Booted"), el("dd", {}, report?.booted && report.current === report.booted
           ? "Same as running" : booted ? [`#${booted.number} · `, commit(booted.revision), " · ", versions(booted)] : report ? "Unlisted" : "Unknown"),
         report?.uptime != null && [el("dt", {}, "Uptime at report"), el("dd", {}, duration(report.uptime))],
