@@ -292,6 +292,7 @@ let
   source = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
+      ./switches.json
       ./svcctl.py
       ./host_pages.py
       ./processes.py
@@ -415,7 +416,7 @@ in
         if (
           action.id == "org.freedesktop.systemd1.manage-units" &&
           subject.user == "svcctl" &&
-          ["dotfiles-switch.service", "dotfiles-home-switch.service", "dotfiles-system-test.service", "dotfiles-upgrade.service"].indexOf(action.lookup("unit")) >= 0 &&
+          ${builtins.toJSON (import ../../services/_switches.nix).services}.indexOf(action.lookup("unit")) >= 0 &&
           action.lookup("verb") == "start"
         ) {
           return polkit.Result.YES;

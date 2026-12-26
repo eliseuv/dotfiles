@@ -20,6 +20,10 @@
   pkgs,
   systemd,
 }:
+let
+  inherit (import ./_switches.nix) services units;
+  ordered = [ "${units.system}.service" ] ++ pkgs.lib.remove "${units.system}.service" services;
+in
 pkgs.writeShellApplication {
   name = "switch-status";
   runtimeInputs = [
@@ -28,20 +32,14 @@ pkgs.writeShellApplication {
   ];
   text = ''
     status=/var/lib/dotfiles-switch/status.json
-    show() {
-      systemctl show --property=ActiveState,Result,InvocationID "$1" \
-        | jq --raw-input --null-input '[inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | from_entries'
-    }
+    units=$(systemctl show --property=ActiveState,Result,InvocationID ${pkgs.lib.escapeShellArgs ordered} \
+      | jq -Rs 'split("\n\n") | map(split("\n") | map(capture("^(?<key>[^=]+)=(?<value>.*)$")) | from_entries)')
     jq --null-input \
-      --argjson system "$(show dotfiles-switch.service)" \
-      --argjson systemTest "$(show dotfiles-system-test.service)" \
-      --argjson upgrade "$(show dotfiles-upgrade.service)" \
-      --argjson home "$(show dotfiles-home-switch.service)" \
+      --argjson units "$units" \
       --slurpfile last <(cat "$status" 2>/dev/null || true) \
-      '[$system, $home, $systemTest, $upgrade] as $units
-        | ($units | map(select(.ActiveState | IN("activating", "active", "deactivating"))) | first)
+      '($units | map(select(.ActiveState | IN("activating", "active", "deactivating"))) | first)
           // ($units | map(select(.InvocationID != "" and .InvocationID == $last[0].invocation?)) | first)
-          // (if $last[0] then {ActiveState: "inactive", Result: "success", InvocationID: ""} else $system end)
+          // (if $last[0] then {ActiveState: "inactive", Result: "success", InvocationID: ""} else $units[0] end)
         | . + {last: $last[0]}'
   '';
 }

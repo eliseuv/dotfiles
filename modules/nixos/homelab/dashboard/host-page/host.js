@@ -159,19 +159,13 @@
   // Kinds as the units record them in their status (services/dotfiles-switch.nix).
   const switchKinds = {
     system: {
-      id: "switch",
-      action: "switch",
-      unit: "dotfiles-switch",
-      label: "Full switch",
+      ...switches.system,
       noun: "switch",
       confirm: (tile) => `Commit tracked edits on ${tile}, rebase onto origin/master and switch NixOS and every user’s Home Manager? Services may restart. On success the host will try to push master, including WIP commits, and the generation tag to origin.`,
       title: "Commit any uncommitted changes, rebase onto origin/master and switch",
     },
     upgrade: {
-      id: "upgrade",
-      action: "upgrade",
-      unit: "dotfiles-upgrade",
-      label: "Full upgrade",
+      ...switches.upgrade,
       noun: "upgrade",
       confirm: (tile) =>
         `Run just upgrade on ${tile}? Start on master with no tracked edits. The host rebases onto origin/master, updates all flake inputs and commits changes.
@@ -179,20 +173,14 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
       title: "Update all flake inputs, check patches and switch if anything changed",
     },
     test: {
-      id: "system-test",
-      action: "system-test",
-      unit: "dotfiles-system-test",
-      label: "System test",
+      ...switches.test,
       noun: "system test",
       confirm: (tile) =>
         `Test the current checkout on ${tile}, including tracked edits, and switch every user's Home Manager? Services may restart. The boot default stays unchanged. Home changes persist after reboot. No pull, commit or push.`,
       title: "Temporarily activate local NixOS changes and switch every user’s Home Manager",
     },
     home: {
-      id: "home-switch",
-      action: "home-switch",
-      unit: "dotfiles-home-switch",
-      label: "Home only",
+      ...switches.home,
       noun: "home switch",
       confirm: (tile) =>
         `Commit any uncommitted changes on ${tile}, rebase onto origin/master and switch every user's Home Manager, leaving the system as it is?`,
@@ -220,7 +208,7 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
     const tile = data.tile;
     if (!await confirmAction(spec.label, spec.confirm(tile))) return;
     // Polling continues while the sheet is open.
-    if (data.tile !== tile || !data.switch || document.getElementById(spec.id).disabled) return;
+    if (data.tile !== tile || !data.switch || document.getElementById(spec.action).disabled) return;
     requestingSwitch = kind;
     switchError = null;
     renderSwitch();
@@ -419,8 +407,8 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
     const state = switchState ?? "unknown";
     const current = runKind();
     for (const [kind, spec] of Object.entries(switchKinds)) {
-      const button = document.getElementById(spec.id);
-      // Only the active action shows progress. All three share the checkout.
+      const button = document.getElementById(spec.action);
+      // Only the active action shows progress. All four share the checkout.
       const own = kind === current ? state : "idle";
       button.dataset.state = own;
       button.disabled = !online || !!configAction || !!requestingSwitch || !["idle", "failed"].includes(state);
@@ -980,7 +968,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   for (const [kind, spec] of Object.entries(switchKinds)) {
-    document.getElementById(spec.id).addEventListener("click", () => doSwitch(kind));
+    document.getElementById(spec.action).addEventListener("click", () => doSwitch(kind));
   }
 
   const picker = document.getElementById("hosts");

@@ -196,7 +196,8 @@ after-switch: record-gen commit-gen home-switch gc
 # Both would rebase and build the same checkout at once.
 [private]
 no-service-switch:
-    @! systemctl show --property=ActiveState --value dotfiles-switch.service dotfiles-home-switch.service dotfiles-system-test.service dotfiles-upgrade.service | grep -Ex 'activating|active|deactivating' || \
+    @units=$(jq -er '.[] | .unit + ".service"' modules/nixos/homelab/dashboard/switches.json) || exit 1; \
+    ! systemctl show --property=ActiveState --value $units | grep -Ex 'activating|active|deactivating' || \
         (echo "a dashboard switch or test is running, wait for it" >&2 && exit 1)
 
 # Activate the system without a boot entry, then switch homes

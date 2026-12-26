@@ -22,10 +22,7 @@ let
   # Public half of the `svcctl/poweroff-ssh-key` secret in secrets/hosts/wheatley.yaml.
   svcctlKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBkYyj2vQNoL702tMIZPdaLAXt6qNA9loALCYKBij9Sx svcctl@wheatley";
   systemctl = "${config.systemd.package}/bin/systemctl";
-  switchUnit = "dotfiles-switch.service";
-  upgradeUnit = "dotfiles-upgrade.service";
-  testUnit = "dotfiles-system-test.service";
-  homeSwitchUnit = "dotfiles-home-switch.service";
+  switches = import ./_switches.nix;
   enabled =
     services.remotePowerOff.enable
     || services.dotfilesSwitch.enable
@@ -70,22 +67,12 @@ let
     ${lib.optionalString services.dotfilesSwitch.enable ''
       # The status before this run, so the dashboard can tell the last run
       # from the one this starts.
-      switch)
-        ${switchStatus}
-        exec ${systemctl} start --no-block ${switchUnit}
-        ;;
-      upgrade)
-        ${switchStatus}
-        exec ${systemctl} start --no-block ${upgradeUnit}
-        ;;
-      system-test)
-        ${switchStatus}
-        exec ${systemctl} start --no-block ${testUnit}
-        ;;
-      home-switch)
-        ${switchStatus}
-        exec ${systemctl} start --no-block ${homeSwitchUnit}
-        ;;
+      ${lib.concatMapStrings (op: ''
+        ${op.action})
+          ${switchStatus}
+          exec ${systemctl} start --no-block ${op.unit}.service
+          ;;
+      '') (lib.attrValues switches.operations)}
       config-status|config-push\ *|config-rebase\ *)
         if [[ $SSH_ORIGINAL_COMMAND == config-status || $SSH_ORIGINAL_COMMAND =~ ^config-(push|rebase)\ [a-f0-9]{64}$ ]]; then
           exec ${lib.getExe pkgs.python3} -I ${../homelab/dashboard/config_push.py} "$SSH_ORIGINAL_COMMAND"
@@ -106,7 +93,9 @@ let
         exit 1
         ;;
       switch-status) exec ${switchStatus} ;;
-      switch-log) exec ${config.systemd.package}/bin/journalctl --quiet --no-pager --boot --unit=${switchUnit} --unit=${homeSwitchUnit} --unit=${testUnit} --unit=${upgradeUnit} --lines=300 --output=short-iso ;;
+      switch-log) exec ${config.systemd.package}/bin/journalctl --quiet --no-pager --boot ${
+        lib.concatMapStringsSep " " (unit: "--unit=${unit}") switches.services
+      } --lines=300 --output=short-iso ;;
       compare\ *)
         if [[ $SSH_ORIGINAL_COMMAND =~ ^compare\ ([0-9]+)\ ([0-9]+)$ ]]; then
           exec ${hostReport} compare "''${BASH_REMATCH[1]}" "''${BASH_REMATCH[2]}"
@@ -213,7 +202,7 @@ in
           if (
             action.id == "org.freedesktop.systemd1.manage-units" &&
             subject.user == "${user}" &&
-            ["${switchUnit}", "${homeSwitchUnit}", "${testUnit}", "${upgradeUnit}"].indexOf(action.lookup("unit")) >= 0 &&
+            ${builtins.toJSON switches.services}.indexOf(action.lookup("unit")) >= 0 &&
             action.lookup("verb") == "start"
           ) {
             return polkit.Result.YES;

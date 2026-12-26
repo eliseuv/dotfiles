@@ -91,7 +91,12 @@ let
     );
     "sessions.js" = ./host-page/sessions.js;
     "processes.js" = ./host-page/processes.js;
-    "host.js" = ./host-page/host.js;
+    "host.js" = pkgs.writeText "host.js" (
+      "const switches = "
+      + builtins.readFile ./switches.json
+      + ";\n"
+      + builtins.readFile ./host-page/host.js
+    );
     "host.css" = ./host-page/host.css;
   };
 

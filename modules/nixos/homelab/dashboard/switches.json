@@ -1,0 +1,6 @@
+{
+  "system":  {"action": "switch",      "unit": "dotfiles-switch",      "label": "Full switch"},
+  "upgrade": {"action": "upgrade",     "unit": "dotfiles-upgrade",     "label": "Full upgrade"},
+  "test":    {"action": "system-test", "unit": "dotfiles-system-test", "label": "System test"},
+  "home":    {"action": "home-switch", "unit": "dotfiles-home-switch", "label": "Home only"}
+}

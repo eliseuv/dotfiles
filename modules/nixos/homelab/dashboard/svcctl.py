@@ -98,17 +98,9 @@ tile_list = {"tiles": config["tiles"], "tailnet": config["tailnet"]}
 ssh_key = sys.argv[3] if len(sys.argv) > 3 else None
 
 ACTIONS = {"start", "stop", "restart"}
-SWITCH_UNIT = "dotfiles-switch.service"
-HOME_SWITCH_UNIT = "dotfiles-home-switch.service"
-TEST_UNIT = "dotfiles-system-test.service"
-# POST action -> the unit it starts here, also the remote verb's. All four units
-# share one status (services/dotfiles-switch.nix), so they're tracked as one
-# switch.
 SWITCH_ACTIONS = {
-    "switch": SWITCH_UNIT,
-    "home-switch": HOME_SWITCH_UNIT,
-    "system-test": TEST_UNIT,
-    "upgrade": "dotfiles-upgrade.service",
+    op["action"]: op["unit"] + ".service"
+    for op in json.loads(Path(__file__).with_name("switches.json").read_text()).values()
 }
 # switch-status (services/_switch-status.nix), for this host's own switch.
 SWITCH_STATUS = os.environ.get("SVCCTL_SWITCH_STATUS")
@@ -591,7 +583,7 @@ def local_switch():
     if SWITCH_STATUS:
         command = [SWITCH_STATUS]
     else:
-        command = ["systemctl", "show", "--property=ActiveState,Result", "--value", SWITCH_UNIT]
+        command = ["systemctl", "show", "--property=ActiveState,Result", "--value", SWITCH_ACTIONS["switch"]]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         return "unknown", None, None

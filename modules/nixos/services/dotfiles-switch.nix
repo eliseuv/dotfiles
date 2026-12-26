@@ -329,12 +329,7 @@ let
   # runs nothing from the checkout.
   otherUsers = lib.remove user config.my.host.users;
 
-  units = {
-    system = "dotfiles-switch";
-    home = "dotfiles-home-switch";
-    test = "dotfiles-system-test";
-    upgrade = "dotfiles-upgrade";
-  };
+  inherit (import ./_switches.nix) units;
   # Oneshot units remain "activating" throughout their work.
   notRunning =
     kind:
@@ -589,7 +584,10 @@ in
         config.systemd.package
       ];
       # Without them config_push.py refuses to push at all.
-      environment = lib.mkIf config.my.services.dotfilesSwitch.deployKey.enable {
+      environment = {
+        SWITCH_REGISTRY = "${../homelab/dashboard/switches.json}";
+      }
+      // lib.optionalAttrs config.my.services.dotfilesSwitch.deployKey.enable {
         DOTFILES_PUSH_URL = deployKey.pushUrl;
         DOTFILES_PUSH_SSH = deployKey.sshCommand;
         DOTFILES_PUSH_KEY = deployKey.keyPath;

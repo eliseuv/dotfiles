@@ -383,17 +383,10 @@ def serve(host, command):
 
 def ensure_idle():
     # Oneshot units spend the whole switch in "activating".
+    registry = Path(os.environ.get("SWITCH_REGISTRY", Path(__file__).with_name("switches.json")))
+    units = [op["unit"] + ".service" for op in json.loads(registry.read_text()).values()]
     state = subprocess.run(
-        [
-            "systemctl",
-            "show",
-            "--property=ActiveState",
-            "--value",
-            "dotfiles-switch.service",
-            "dotfiles-home-switch.service",
-            "dotfiles-system-test.service",
-            "dotfiles-upgrade.service",
-        ],
+        ["systemctl", "show", "--property=ActiveState", "--value", *units],
         check=False,
         capture_output=True,
         timeout=4,
@@ -401,7 +394,7 @@ def ensure_idle():
     states = state.stdout.split()
     if (
         state.returncode
-        or len(states) != 4
+        or len(states) != len(units)
         or any(s not in (b"inactive", b"failed") for s in states)
     ):
         raise ValueError(

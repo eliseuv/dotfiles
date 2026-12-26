@@ -26,7 +26,7 @@ def definitions(name):
         node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))
         or (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
             and node.targets[0].id in {"SWITCH_UNIT", "HOME_SWITCH_UNIT", "TEST_UNIT", "SWITCH_ACTIONS"})]
-    namespace = {}
+    namespace = {"__file__": str(DASHBOARD / name)}
     exec(compile(tree, name, "exec"), namespace)
     return namespace
 
