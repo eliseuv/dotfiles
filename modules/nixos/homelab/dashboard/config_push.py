@@ -294,7 +294,7 @@ def running_commit():
         return None
 
 
-def generation_tags(remote_refs, reach):
+def generation_tags(remote_refs):
     targets = {}
     lines = git(
         "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)", "refs/tags"
@@ -310,7 +310,7 @@ def generation_tags(remote_refs, reach):
     latest = {}
     for ref, sha in sorted(targets.items()):
         match = re.fullmatch(r"refs/tags/([A-Za-z0-9][A-Za-z0-9.-]*)-([0-9]+)", ref)
-        if not match or sha not in reach:
+        if not match:
             continue
         host, number = match.groups()
         tags.setdefault(sha, []).append(f"{host}-{number}")
@@ -333,9 +333,12 @@ def commit_tree(local, remote, running, remote_refs):
         for parent in parents:
             reach[parent] = reach.get(parent, 0) | side
 
-    tags, pinned = generation_tags(remote_refs, reach)
-    pinned.add(running)
-    tree = {}
+    tags, pinned = generation_tags(remote_refs)
+    if running:
+        pinned.add(running)
+    # Another checkout may pin a commit hidden by this host's display limit.
+    # Send topology to the coordinator, but only subjects for visible commits.
+    tree = {"graph": {"ancestry": lines.decode().splitlines(), "tags": tags, "extra": sorted(pinned - reach.keys())}}
     selected = []
     for side, name in ((1, "local"), (2, "remote"), (3, "shared")):
         commits = groups[side]

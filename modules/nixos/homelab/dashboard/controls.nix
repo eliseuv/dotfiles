@@ -301,6 +301,7 @@ let
       ./switches.json
       ./svcctl.py
       ./host_client.py
+      ./config_graph.py
       ./operations.py
       ./host_pages.py
       ./agent_sessions.py

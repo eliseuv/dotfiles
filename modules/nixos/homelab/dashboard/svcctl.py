@@ -39,6 +39,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import agent_sessions
+import config_graph
 import host_client
 import host_pages
 from operations import Operations
@@ -655,6 +656,33 @@ def answering_errors(method):
     return wrapper
 
 
+def graph_report(name):
+    code, body = config_response(switchable[name], "config-status", ancestry=True)
+    if code != 200:
+        raise ValueError("Configuration unavailable")
+    return body
+
+
+graph_cache = config_graph.Reports(graph_report)
+
+
+def config_graph_response(refresh):
+    online = {name for name, target in switchable.items()
+              if not target["hosts"] or tile_state(name) == "up"}
+    reports = graph_cache.read(switchable, online, refresh)
+    for tile in tile_list["tiles"]:
+        name = tile["name"]
+        if name in reports and tile.get("page"):
+            entry = host_pages.state.get(tile["page"], {})
+            report = entry.get("report") or {}
+            current = next((g for g in report.get("generations", [])
+                            if g["path"] == report.get("current")), None)
+            if current:
+                reports[name]["generation"] = {"number": current["number"], "revision": current.get("revision"),
+                                                "cached": bool(entry.get("error")) or name not in online}
+    return config_graph.combine(reports)
+
+
 def config_request(name, token=None, *, rebase=False):
     target = switchable.get(name)
     if target is None:
@@ -680,7 +708,7 @@ def config_request(name, token=None, *, rebase=False):
     return status, body
 
 
-def config_response(target, command):
+def config_response(target, command, *, ancestry=False):
     try:
         if target["hosts"] and not ssh_key:
             return 503, {"error": "No SSH key configured"}
@@ -688,6 +716,8 @@ def config_response(target, command):
         expected = {"config-status": "token", "config-push": "pushed", "config-rebase": "rebased"}
         if not isinstance(body, dict) or not ({"error", expected[command.split()[0]]} & body.keys()):
             raise ValueError
+        if not ancestry and command == "config-status" and body.get("tree"):
+            body["tree"].pop("graph", None)
         return (409 if "error" in body else 200), body
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return 502, {"error": "Config request unconfirmed. Check the remote before retrying."}
@@ -796,6 +826,8 @@ class Handler(BaseHTTPRequestHandler):
         prefix = "/api/svc/sessions/"
         if self.path.startswith(prefix):
             return self.reply(*session_request(unquote(self.path[len(prefix):])))
+        if self.path in ("/api/svc/config/", "/api/svc/config/?refresh=1"):
+            return self.reply(200, config_graph_response(self.path.endswith("?refresh=1")))
         prefix = "/api/svc/config/"
         if self.path.startswith(prefix):
             return self.reply(*config_request(unquote(self.path[len(prefix):])))
