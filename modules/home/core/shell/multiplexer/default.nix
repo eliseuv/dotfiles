@@ -35,6 +35,8 @@ in
     home.packages = [
       (pkgs.writeShellScriptBin "mux-attach" "exec ${attachCommand.${config.my.home.multiplexer}}")
     ];
+    # The only multiplexer alias: it follows the choice above
+    home.shellAliases.t = "mux-attach";
   };
 
 }

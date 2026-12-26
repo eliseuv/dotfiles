@@ -460,11 +460,5 @@ in
   # Fingers (U/H/E and Alt-h/j/k/l/o) and tmuxinator (T) still need separate
   # Zellij integrations.
   # Scroll mode supports vi motion/search; select text with the mouse to copy.
-  home.shellAliases = {
-    zj = "zellij attach --create";
-    zja = "zellij attach";
-    zjn = "zellij --session";
-    zjl = "zellij list-sessions";
-  };
 
 }

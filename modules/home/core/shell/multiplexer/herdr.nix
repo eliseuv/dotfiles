@@ -151,12 +151,6 @@ in
       settings.theme.name =
         if config.my.theme.flavor == "latte" then "catppuccin-latte" else "catppuccin";
     };
-    home.shellAliases = {
-      h = "herdr";
-      ha = "herdr session attach";
-      hn = "herdr --session";
-      hl = "herdr session list";
-    };
 
     my.home.agentSkills.herdr = "${generated}/skill";
 
