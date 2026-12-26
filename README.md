@@ -385,6 +385,13 @@ another machine in the same view. On phones, swipe the tab strip
 sideways to reach more views. Review switch and push actions in the
 confirmation sheet at the bottom of the screen.
 
+The Updates tab shows progress for switches, upgrades, rebases and config
+pushes. Other dashboard clients see the same active operation and cannot
+start a second checkout action on that host. On a managed host, run
+`hostctl status | from json` in Nushell for a read-only snapshot. Wheatley
+also supports hosts running the previous SSH dispatcher during rollout.
+See [host control](docs/svcctl.md) for permissions and retry behavior.
+
 **Offline** means the dashboard can’t reach the host. It may be powered off
 or disconnected. Live controls return automatically when NixOS is reachable.
 You can still browse cached generation history and previously fetched

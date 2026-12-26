@@ -10,13 +10,15 @@ wheatley, the always-on server, and does three jobs:
 - **Host pages.** A read-only API over each host's NixOS generations, closure
   diffs and deploy state against master.
 
-It is one Python process using only the standard library
-(`svcctl.py`, `host_pages.py`, `agent_sessions.py`, `config_push.py` and `processes.py`). It runs unprivileged, behind
+The coordinator uses the Python standard library and runs unprivileged behind
 the dashboard's nginx, on a Unix socket (`/run/svcctl.sock`) shared with the
 restricted SSH account for menu actions. Every
 remote operation, read or write, leaves wheatley as an SSH login to a
 dedicated user on the target host. That user's only key is pinned to a forced
-command that accepts a fixed set of verbs.
+command that passes a single verb and its arguments to `hostctl`. Local
+actions call the same executable directly. Each build includes only the
+commands enabled for its caller. The existing services retain ownership of
+Git credentials, session tickets, process signals and privileged activation.
 
 ## Contents
 
@@ -51,12 +53,12 @@ flowchart LR
     ssh["OpenSSH<br/>one shared connection per host"]
   end
   subgraph targets["Other hosts"]
-    dispatch["sshd → remote-control<br/>forced command"]
+    dispatch["sshd → remote-control → hostctl<br/>forced command"]
     nas["Companion Cube (NAS)<br/>WoL + SNMP"]
   end
   browser & waybar & rofi --> nginx --> svcctl
   rofi -- "actions over SSH" --> menu_ssh --> svcctl
-  svcctl --> systemd
+  svcctl --> hostctl --> systemd
   svcctl --> ssh --> dispatch
   svcctl -- "ping, TCP connect, WoL" --> targets
   svcctl -- snmpget --> nas
@@ -104,6 +106,12 @@ A dashboard tile is declared as `homelab.services.<name>.dashboard`
 - **A `ports` menu** lists TCP ports to report open or closed. An entry may
   carry its own `unit`.
 
+`dashboard/switches.json` maps each switch kind to its public verb, unit
+and label. The Nix modules use `services/_switches.nix` for service names,
+polkit, dispatch, mutual exclusion and journal filters. The same file drives
+the Just guard, Git helper, coordinator and host page. Keep the service steps
+and confirmation copy specific to each operation.
+
 `controls.nix` turns these declarations into the config, the polkit rules,
 the nginx locations and assertions. The build fails on:
 
@@ -130,7 +138,7 @@ machine's address. `machine` names the entry's machine in `probes`, and is
 | `probes` | machine to `{hosts, lan, mac}` | What to ping to tell a machine is up. Machines it can wake also have their LAN name and MAC. |
 | `tiles` | list | The public part, in dashboard order: each tile's controls, page, uptime host, terminal and ports. Served as is. |
 | `tailnet` | `{domain, address}` | For links to other hosts' ports by the name the client used. |
-| `pages` | `{hosts, eval_file, host_report}` | The host pages' configuration, set by `hosts.nix`. Only present when there are host pages. |
+| `pages` | `{hosts, eval_file}` | The host pages' configuration, set by `hosts.nix`. Only present when there are host pages. |
 
 The `tiles` list is the only description of the controls that clients get.
 Unit names, SSH targets and MACs stay in the private sections.
@@ -228,6 +236,8 @@ A successful signal can leave the process running, particularly with SIGTERM.
   "tiles":   {"<tile>": "up | down | windows | unknown | <systemd state>"},
   "switch":  {"<tile>": "idle | switching | failed | unknown"},
   "switch_detail": {"<tile>": {"invocation", "stage", "result", "message", "kind"} | null},
+  "operations": {"<tile>": {"id", "kind", "state", "stage", "started_at", "finished_at"?, "error"?}},
+  "hosts": {"<tile>": {"generation", "uptime", "capabilities", "fetched_at", "age"}},
   "tailscale": {"<tile>": "on | off | unknown"},
   "ping":    {"<tile>": 1.2 | null},
   "ports":   {"<tile>": {"<port>": true | false}},
@@ -235,6 +245,17 @@ A successful signal can leave the process running, particularly with SIGTERM.
 }
 ```
 
+- **`operations`** records the latest checkout action per tile. The coordinator
+  reserves the tile before dispatch. An accepted request can move to running
+  and then succeeded or failed. A quick operation may finish between polls.
+  Switch progress follows systemd and can be reconstructed from its invocation
+  after a restart. Manual rebase and push requests keep their original HTTP
+  responses. Their progress lives in memory and Git errors stay in the
+  authenticated response. A transport failure leaves the outcome unconfirmed.
+- **`hosts`** contains the last snapshot for each updated host, with its age in
+  seconds. The generation number is null when the active system differs from
+  the profile or the profile cannot be resolved. The graph uses the detailed
+  generation report. Older hosts can omit the entire snapshot.
 - **`tiles`.** Host tiles show their machine's state. `windows` means a
   machine it can wake answers as Windows: it is on, but has no login. Unit
   tiles show `systemctl is-active` output; a remote unit shows it only while
@@ -250,6 +271,7 @@ Errors are JSON `{"error": "..."}`:
 |---|---|
 | 403 | Missing header |
 | 404 | Unknown tile or action |
+| 409 | Checkout operation in progress or confirmation rejected |
 | 500 | The command failed, or an unexpected error (logged) |
 | 502 | The remote side failed |
 | 503 | No SSH key |
@@ -265,11 +287,9 @@ costs one login, not one per poll.
 |---|---|---|
 | Machine up/down | `ping`, once per machine (see below) | Every 5 s while it answers; every 30 s while down; every 5 s for 3 min after a wake, power-off or reboot from here |
 | Open ports | TCP connect to the first name (tailnet) | Every 5 s; only while the machine is up, or always for wheatley |
-| Remote unit state | `status <unit>` verb | Every 5 s while settling, else every 30 s; only while up; sooner after an action |
-| Remote switch | `switch-status` verb | Every 10 s while answering, else every 30 s. Only from startup until the host first answers, and from a switch started here until it ends |
-| Tailscale | `tailscale-status` verb | Every 30 s while up |
+| Remote switch, units and Tailscale | One `status` per reachable machine | Every 30 s, every 5 s during a switch or unit transition, and after actions and reachability changes |
 | Service usage | cgroup files under `system.slice` and `user.slice` | Every 3 s |
-| This host's switch and units | `switch-status`, `systemctl is-active` | On request, shared by requests less than 3 s apart, forgotten after any action |
+| This host's switch and units | `hostctl status` | On request, shared by requests less than 3 s apart, forgotten after any action |
 
 ### Probing a machine
 
@@ -333,11 +353,12 @@ stage), the reason it failed, the generation's tag and the independent
 
 ## Actions
 
-Every POST names an action and a tile. svcctl looks the tile up in its
-config, then either runs a local `systemctl` call or one SSH verb on the
-target. Remote verbs go through `remote_any()`, which tries each name in
-`hosts` in turn and moves to the next only when ssh exits 255 (could not
-connect or log in). Any other exit is the forced command's answer.
+The coordinator looks up the tile and passes the fixed verb through
+`host_client.request()`. Local calls run `hostctl`. SSH sends the verb to
+the forced command. Reads can try another address after timeout or SSH exit
+255. A write can try another address only on a clear DNS or connection
+failure before dispatch. After an ambiguous disconnect, check the host
+before retrying. Wake-on-LAN stays on Wheatley.
 
 | Action | Tile in | Here | Remote |
 |---|---|---|---|
@@ -375,11 +396,11 @@ sequenceDiagram
   H->>U: systemctl start --no-block
   H-->>S: previous status, exit 0
   S-->>B: 202 {"ok": true}
-  S->>S: begin_switch(), start the switch watcher
-  loop every 10 s while answering
-    S->>H: switch-status
+  S->>S: begin_switch(), wake the host watcher
+  loop every 5 s while switching and reachable
+    S->>H: status
   end
-  B->>N: GET /api/svc/status after 1, 3, 6, 12 s, then every 10 s
+  B->>N: GET /api/svc/status every 3 s during the operation
 ```
 
 ## Host pages
@@ -420,6 +441,14 @@ tiles' uptime and the bar read.
 `modules/nixos/services/remote-control.nix` is the contract every remote host
 signs. It is enabled by any of `remotePowerOff`, `dotfilesSwitch`,
 `remoteTailscale`, or a non-empty `remoteUnits`.
+
+Run `hostctl status` on a managed host for a read-only JSON snapshot.
+The host batches service states, reads the switch units together, and
+reports uptime, generation, capabilities and optional Tailscale state.
+The legacy verbs retain their output formats, including raw journal text.
+If the old dispatcher refuses `status`, Wheatley uses individual reads for
+five minutes before trying the new verb again. Hosts can roll out in either
+order.
 
 - **One key, one command.** `authorized_keys` holds
   `restrict,command="<dispatch>" <svcctl key>`: no PTY and no forwarding, and
@@ -477,8 +506,7 @@ The service unit runs with `ProtectSystem=strict`, `ProtectHome`,
   retries it (`Restart=on-failure`) until its start limit.
 - **Timeouts.** SSH calls time out after 20 s, or 60 s for reports and diffs.
   A connection is given up after 5 s. A connection whose host vanished
-  silently is dropped within about 9 s by keepalives, and a call caught on it
-  falls back to a fresh login within the timeout.
+  silently is dropped within about 9 s by keepalives. Only reads retry after an ambiguous failure.
 
 ## Operating it
 
@@ -489,7 +517,7 @@ The service unit runs with `ProtectSystem=strict`, `ProtectHome`,
 | Runtime directory | `/run/svcctl`: shared SSH sockets (`ssh-%C`) and net-snmp's state |
 | State directory | `/var/lib/svcctl`: `reports/`, `diffs/`, `addresses.json`. Safe to delete; it refills |
 | Secrets | `svcctl/poweroff-ssh-key` (svcctl), `svcctl/htpasswd` (nginx), the SNMPv3 config |
-| Environment | `SVCCTL_SWITCH_STATUS`, `SVCCTL_TAG_COLLECT`, `SVCCTL_SNMP_CONF`, `STATE_DIRECTORY`, `RUNTIME_DIRECTORY` |
+| Environment | `SVCCTL_HOSTCTL`, `SVCCTL_TAG_COLLECT`, `SVCCTL_SNMP_CONF`, `STATE_DIRECTORY`, `RUNTIME_DIRECTORY` |
 | Tests | `python3 -m unittest discover -s tests`, also run by `nix flake check` |
 
 These status and usage checks need no login. Actions, config comparisons, process lists and
@@ -536,9 +564,9 @@ Troubleshooting:
 ## Known limitations
 
 - **Concurrent switch starts.** The four switch units exclude each other with
-  `ExecCondition`, which two simultaneous starts can race. The dashboard
-  disables all four buttons while one runs, which is enough for a single
-  operator.
+  `ExecCondition`, which two simultaneous starts can race. The coordinator
+  serializes dashboard checkout actions per tile. A concurrent direct
+  systemd start outside the dashboard can still race.
 - **No read-only key.** The host pages read with the command key. A real
   boundary would be a second key pinned to a dispatcher that accepts only the
   report and `*-status` verbs.
@@ -554,6 +582,8 @@ Troubleshooting:
 
 | File | Role |
 |---|---|
+| `modules/nixos/services/_hostctl.nix`, `host_status.py` | Generated command allowlist and host snapshot |
+| `modules/nixos/homelab/dashboard/host_client.py`, `operations.py` | Transport, compatibility and checkout progress |
 | `modules/nixos/homelab/dashboard/svcctl.py` | The daemon: config check, probes, pollers, HTTP API, actions |
 | `modules/nixos/homelab/dashboard/processes.py` | Process snapshots, identity checks and signal delivery |
 | `modules/nixos/services/dashboard-processes.nix` | Signal helper socket and capability boundary |
