@@ -40,7 +40,7 @@ Git credentials, session tickets, process signals and privileged activation.
 ```mermaid
 flowchart LR
   subgraph clients["Clients (LAN + tailnet)"]
-    browser["Browser<br/>Homepage + controls.js<br/>/hosts/ pages"]
+    browser["Browser<br/>Homepage + controls.js<br/>/config/ and /hosts/"]
     waybar["waybar<br/>wheatley.sh"]
     rofi["rofi<br/>wheatleymenu"]
   end
@@ -109,7 +109,7 @@ A dashboard tile is declared as `homelab.services.<name>.dashboard`
 `dashboard/switches.json` maps each switch kind to its public verb, unit
 and label. The Nix modules use `services/_switches.nix` for service names,
 polkit, dispatch, mutual exclusion and journal filters. The same file drives
-the Just guard, Git helper, coordinator and host page. Keep the service steps
+the Just guard, Git helper, coordinator and Config page. Keep the service steps
 and confirmation copy specific to each operation.
 
 `controls.nix` turns these declarations into the config, the polkit rules,
@@ -158,6 +158,7 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 | `/api/svc/status` | GET | no | Live state (below) |
 | `/api/svc/usage` | GET | no | `{cores, memory_total, services: [{unit, label, cpu, memory, tasks, read, write}]}` from the cgroup tree |
 | `/api/svc/tiles` | GET | no | `{tiles, tailnet}` from the config |
+| `/api/svc/config/[?refresh=1]` | GET | tailnet only | Shared graph, host markers, freshness and partial history flags |
 | `/api/svc/config/<tile>` | GET | tailnet only | Local and remote master revisions, ahead/behind counts, tracked changes, missing tags and a confirmation token |
 | `/api/svc/config/<tile>/rebase/<token>` | POST | tailnet only | Rebase clean local master onto the confirmed remote revision |
 | `/api/svc/config/<tile>/<token>` | POST | tailnet only | Recheck the comparison, commit tracked edits as WIP and push master and missing generation tags atomically |
@@ -176,6 +177,27 @@ visitor's browser. `/api/hosts/` is read-only and doesn't need the header.
 "tailnet only" means nginx asks for basic auth, and from outside the tailnet
 refuses with 403 before it can ask. See
 [Enforcement layers](#enforcement-layers).
+
+### Shared Git history
+
+The **Config** shortcut opens `/config/`. Selecting a machine navigates
+to `/config/?host=<host>#target`. The picker resolves the host to a switchable
+tile before enabling actions. The active document owns its confirmation
+token and log requests. Manage opens History. Old `#overview` links redirect
+to Config with the same host.
+
+The aggregate GET uses the same authentication as individual comparisons.
+It returns immediately and refreshes reachable hosts concurrently on demand,
+normally at most once a minute per host. The page polls while refreshes are
+pending. Successful graph reports stay in memory through outages until
+svcctl restarts. The newest successful report supplies origin/master.
+Older dispatchers can supply refs without parent information. The graph
+labels incomplete history and draws only known ancestry.
+
+The coordinator combines parent relationships by SHA before collapsing
+hidden paths. Each displayed parent edge carries the number of skipped
+commits. Only per-host comparisons return tracked files and confirmation
+tokens. Every write still targets a specific tile.
 
 ### Manual config rebases and pushes
 
@@ -593,7 +615,8 @@ Troubleshooting:
 | `modules/nixos/homelab/dashboard/hosts.nix` | The `pages` section, the host pages, `dotfiles-eval` |
 | `modules/nixos/homelab/dashboard/tags.nix` | Collecting the generation tags remote switches export |
 | `modules/nixos/homelab/dashboard/controls.js` | The dashboard's buttons |
-| `modules/nixos/homelab/dashboard/host-page/` | The host pages |
+| `modules/nixos/homelab/dashboard/config_graph.py` | Cached Git reports and combined commit graph |
+| `modules/nixos/homelab/dashboard/host-page/` | Config and Manage pages |
 | `modules/nixos/services/remote-control.nix` | The target side: forced command, polkit, PAM |
 | `modules/nixos/services/dotfiles-switch.nix`, `_switch-status.nix`, `_host-report.nix` | The switch units and what reads them |
 | `modules/home/desktop/waybar/wheatley.sh`, `rofi/.../wheatleymenu` | Clients outside the browser |

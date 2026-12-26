@@ -360,7 +360,7 @@ The usual `ar` picker still works.
 
 Open **Manage → Processes** on an online NixOS host tile over Tailscale and
 sign in with the dashboard login. If the host goes offline, the view returns
-to **Updates**. Use **Change host** to move between machines. The existing
+to **History**. Use **Change host** to move between machines. The existing
 **Tasks** panel still shows Wheatley's usage by service.
 
 The process view samples every three seconds while visible. CPU needs two
@@ -380,13 +380,17 @@ for access and protection details.
 
 ### Host management
 
-Choose **Manage** on a host tile on Wheatley's dashboard to access updates,
-processes, agent sessions and generation history. **Change host** opens
-another machine in the same view. On phones, swipe the tab strip
-sideways to reach more views. Review switch and push actions in the
-confirmation sheet at the bottom of the screen.
+Open **Config** beside **Tasks** on Wheatley’s dashboard. The page opens
+with shared Git history and no host selected. Choose a host below the graph
+to see its status, recent switch output, controls and local repository.
+On phones, **Jump to host** skips the graph. Each confirmation names the
+target host.
 
-The Updates tab shows progress for switches, upgrades, rebases and config
+Use **Manage** on a host tile for **History**, **Compare**, **Processes**
+and **Sessions**. It opens on History. **Change host** keeps the current
+view when available.
+
+Config shows progress for switches, upgrades, rebases and config
 pushes. Other dashboard clients see the same active operation and cannot
 start a second checkout action on that host. On a managed host, run
 `hostctl status | from json` in Nushell for a read-only snapshot. Wheatley
@@ -399,30 +403,27 @@ You can still browse cached generation history and previously fetched
 comparisons. Windows and unavailable status checks have separate notices.
 
 Host tiles show reachability, uptime, updates in progress and failures,
-including failed pushes. Open **Manage** and expand **Recent switch output**
+including failed pushes. Select a host in **Config** and expand **Recent switch output**
 below the update stages to read the journal. For a successful run, open
 **Details** first. Active runs, failures and failed pushes stay expanded.
 If the request itself fails or the outcome is unknown, refresh before retrying.
 
-**Updates** uses the commit graph to show where the running generation
-sits relative to local master and live origin/master. Expand tracked edits
-to review the files before committing them as WIP. **Check remote**
-refreshes the Git comparison, including ahead and behind counts and missing
-generation tags. **Refresh** also checks the switch service and requests a
-fresh host report (limited to once every 30 seconds per host).
+**Git history** combines origin/master and each host’s local master. Shared
+commits appear once. A dashed line marks omitted history. The graph keeps
+four recent commits per history group, each known running revision and the
+newest numbered generation tag for each host. **Running #N** identifies a
+recorded deployment. **Dirty base** means the build included uncommitted
+edits. Tags alone don’t identify the running generation.
 
-**Commit history** shows local master and live origin/master in one graph.
-The two lanes join at shared history. Each group shows up to four recent
-commits. Older entries include the running commit and each host’s highest
-numbered generation reachable from either tip. Every visible commit lists
-its generation tags from the checkout and live origin. Origin takes precedence
-if a tag points to different commits. These tags record past deployments.
-**Running #N** marks the recorded revision on local history. **Base** means the build also
-included uncommitted edits. If a rebase removed that revision from local
-master, the page says so. The graph requires updated config support on the
-target host.
+Git history requires the dashboard login over Tailscale. Offline hosts may
+show cached information. Older hosts can provide partial history until their
+configuration is updated. Use **Refresh** to request fresh reports.
 
-**Rebase** in **Configuration** updates the host’s local master when it
+**Local repository** shows tracked edits and how far the selected host is
+ahead or behind origin/master. **Check remote** refreshes the comparison
+and missing tags. Review tracked edits before committing them as WIP.
+
+**Rebase** in **Local repository** updates the host’s local master when it
 is behind or has diverged. Commit or stash tracked edits on the host first.
 Review the two revisions and confirm. The host fast-forwards or replays its
 local commits onto the checked origin/master revision. A conflict aborts
@@ -465,7 +466,7 @@ The test skips pulling, committing, tagging and pushing. It can restart live
 services. Deploy the updated configuration on Wheatley and the target host
 before using this button.
 
-**Full upgrade** under **Manage → Updates → Controls** runs the unattended
+**Full upgrade** under **Config → select a host → Controls** runs the unattended
 form of `just upgrade`. Start on master with no tracked edits. The host
 rebases onto origin/master, updates all flake inputs, attempts the aven
 release bump and commits input changes. If neither the pull nor the update
@@ -486,7 +487,7 @@ with the generation tag `<host>-<generation>`. The push is atomic and never
 forced. The service pushes with the host's own deploy key (see
 [Deploy keys](#deploy-keys)), never the primary user's SSH agent, and gives
 up after 30 seconds. A failed push leaves the switch successful and appears
-separately on the tile and host page, with its kind (network, key refused,
+separately on the tile and Config page, with its kind (network, key refused,
 refs rejected, key missing) in the tooltip. Check **Recent switch output**
 for Git's error.
 
