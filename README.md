@@ -411,10 +411,6 @@ included uncommitted edits. If a rebase removed that revision from local
 master, the page says so. The graph requires updated config support on the
 target host.
 
-**System details** shows the booted generation and the last evaluation of
-master. Different commits can produce the same NixOS build. If that build
-matches a different kept generation, compare it directly with the running system.
-
 **Push config** commits tracked edits as WIP and pushes master and the host's
 missing, reachable generation tags without switching. Untracked files stay
 local. The comparison and push require the dashboard login over Tailscale.

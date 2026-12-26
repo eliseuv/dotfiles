@@ -165,12 +165,6 @@ summary { padding-block: 0.65rem; color: rgb(var(--portal-blue)); }
   color: rgb(var(--red));
 }
 
-pre.error {
-  margin: 0.4rem 0 0;
-  white-space: pre-wrap;
-  font-size: 0.75rem;
-}
-
 .tag {
   display: inline-block;
   margin-left: 0.4rem;

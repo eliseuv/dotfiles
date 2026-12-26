@@ -266,13 +266,6 @@
 
   // ------------------------------------------------------------- rendering
 
-  const statusLabels = {
-    current: "Running system matches the evaluated build",
-    pending: "Evaluated build awaiting activation",
-    differs: "Running system differs from the evaluated build",
-    unknown: "Deploy status unknown",
-  };
-
   const duration = (seconds) => {
     const minutes = Math.floor(seconds / 60);
     if (minutes >= 1440) return `${Math.floor(minutes / 1440)}d ${Math.floor(minutes / 60) % 24}h`;
@@ -561,40 +554,15 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
 
   const renderSummary = () => {
     renderTree();
-    const { report, master, status, error } = data;
+    const { report, error } = data;
     const current = report && byPath(report.current);
     const booted = report && byPath(report.booted);
-    const target = generations().find(g => g.number === status.generation);
     const reboot = current?.kernel && booted?.kernel && current.kernel !== booted.kernel;
     document.getElementById("reboot-warning").hidden = !reboot;
     document.getElementById("summary").hidden = !data.switch && !error && !reboot;
     const warning = document.getElementById("report-error");
     warning.hidden = !error;
     warning.textContent = error ? (report ? "Showing cached host report. " : "Host report unavailable. ") + error : "";
-    const systems = document.getElementById("systems");
-    systems.hidden = false;
-    const versions = g => [g?.nixos && `NixOS ${g.nixos}`, g?.kernel && `Linux ${g.kernel}`].filter(Boolean).join(" · ") || "Unknown";
-    systems.replaceChildren(...[
-      el("h2", {}, "System details"),
-      el("dl", { class: "facts" },
-        el("dt", {}, "Running"), el("dd", {},
-          !data.switch && current && [`#${current.number} · `, commit(current.revision), " · "],
-          versions(current), current?.date && ` · created ${date(current.date)}`),
-        el("dt", {}, "Booted"), el("dd", {}, report?.booted && report.current === report.booted
-          ? "Same as running" : booted ? [`#${booted.number} · `, commit(booted.revision), " · ", versions(booted)] : report ? "Unlisted" : "Unknown"),
-        report?.uptime != null && [el("dt", {}, "Uptime at report"), el("dd", {}, duration(report.uptime))],
-        el("dt", {}, "Last report"), el("dd", {}, data.fetched_at ? date(data.fetched_at) : "Never"),
-        el("dt", {}, "Evaluated master"), el("dd", {}, master ? [commit(master.rev), ` · checked ${ago(master.checked_at)}`] : "Not evaluated yet",
-          master?.evaluated_at && ` · evaluated ${date(master.evaluated_at)}`),
-        el("dt", {}, "NixOS build"), el("dd", {}, statusLabels[status.state],
-          target ? ` · #${target.number}` : master?.path && report ? " · Not kept" : ""),
-      ),
-      master?.error && el("pre", { class: "error" }, master.error),
-      !target && status.state === "differs" && configLink(current?.revision, master?.rev),
-      current && target && current.path !== target.path &&
-        el("button", { type: "button", onclick: () => comparePair(current, target) },
-          `Compare running → #${target.number}`),
-    ].filter(Boolean));
   };
 
   // One `nix store diff-closures` line: "<name>: <old> → <new>, <size>",
