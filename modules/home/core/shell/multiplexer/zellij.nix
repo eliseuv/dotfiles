@@ -23,7 +23,27 @@
   ...
 }:
 let
-  palette = (lib.importJSON ./_catppuccin-palette.json).${config.my.theme.flavor};
+  palette = {
+    night = "#16161e";
+    base = "#1a1b26";
+    cyan = "#7dcfff";
+    violet = "#bb9af7";
+    blue = "#7aa2f7";
+    muted = "#a9b1d6";
+    divider = "#565f89";
+    text = "#c0caf5";
+    pink = "#ff007c";
+    orange = "#ff9e64";
+    green = "#9ece6a";
+    amber = "#e0af68";
+    red = "#f7768e";
+  };
+
+  badge =
+    color: label:
+    "#[fg=$base,bg=${palette.${color}},bold] ${label} #[fg=${palette.${color}},bg=$night]";
+  tabLabel = "{index} {name}{fullscreen_indicator}{floating_indicator}{sync_indicator}{bell_indicator}";
+  divider = "#[fg=$divider,bg=$night] // ";
 
   prefix = "Alt Space";
   # What the terminal sends for the prefix: Escape, Space
@@ -73,6 +93,19 @@ let
     (bind [ "Ctrl Shift l" ] [ (bare "GoToNextTab") ])
   ];
 
+  # Every tab owns a hidden scratchpad. Show its icon only while visible.
+  # Bound labels in the renderer so click targets use the same widths.
+  zjstatus = pkgs.zellijPlugins.zjstatus.overrideAttrs (old: {
+    src = old.src.overrideAttrs (plugin: {
+      postPatch = (plugin.postPatch or "") + ''
+        substituteInPlace src/widgets/tabs.rs \
+          --replace-fail 'panes_for_tab.iter().any(|p| p.is_floating)' 'tab.are_floating_panes_visible' \
+          --replace-fail 'content.replace("{name}", tab_name)' \
+            'content.replace("{name}", &console::truncate_str(tab_name, if tab.active { 12 } else { 5 }, "…"))'
+      '';
+    });
+  });
+
   # zjstatus (github.com/dj95/zjstatus) replaces zellij:tab-bar so tabs,
   # mode and session/host/time info render in one bar in the theme's colors.
   # First launch after this changes: approve the pane's RunCommands
@@ -89,35 +122,41 @@ let
         # break once a rebuild + GC removes the old store path.
         _props.location = "file:${config.xdg.configHome}/zellij/plugins/zjstatus.wasm";
 
-        color_accent = palette.${config.my.theme.accent};
-        format_left = "{mode} #[fg=$lavender,bg=$mantle,bold]{session} ";
+        format_left = "{mode}#[fg=$violet,bg=$night,bold] 󰌢 {session}${divider}";
         format_center = "{tabs}";
-        format_right = "{command_hostname}{datetime}";
-        format_space = "#[bg=$mantle]";
-
+        format_right = "{command_hostname}${divider}{datetime}";
+        format_space = "#[bg=$night]";
+        format_hide_on_overlength = "true";
         border_enabled = "false";
 
-        mode_normal = "#[fg=$base,bg=$blue,bold] NORMAL ";
-        mode_locked = "#[fg=$base,bg=$red,bold] LOCKED ";
-        mode_resize = "#[fg=$base,bg=$yellow,bold] RESIZE ";
-        mode_scroll = "#[fg=$base,bg=$green,bold] SCROLL ";
-        mode_enter_search = "#[fg=$base,bg=$teal,bold] SEARCH ";
-        mode_search = "#[fg=$base,bg=$teal,bold] SEARCH ";
-        mode_rename_tab = "#[fg=$base,bg=$maroon,bold] RENAME ";
-        mode_tmux = "#[fg=$base,bg=$peach,bold] TMUX ";
+        mode_normal = badge "blue" " NORMAL";
+        mode_locked = badge "red" " LOCKED";
+        mode_resize = badge "orange" "󰩨 RESIZE";
+        mode_scroll = badge "green" "󰆿 SCROLL";
+        mode_enter_search = badge "amber" " SEARCH";
+        mode_search = badge "amber" " SEARCH";
+        mode_rename_tab = badge "amber" " RENAME";
+        mode_tmux = badge "pink" " PREFIX";
         mode_default_to_mode = "normal";
 
-        tab_normal = "#[fg=$overlay0,bg=$mantle] {index} {name} ";
-        tab_active = "#[fg=$base,bg=$accent,bold] {index} {name} ";
-        tab_separator = "#[fg=$overlay0,bg=$mantle]│";
+        tab_normal = "#[fg=$muted,bg=$night] ${tabLabel} ";
+        tab_active = "#[fg=$base,bg=$cyan,bold] ${tabLabel} ";
+        tab_separator = "#[fg=$divider,bg=$night]╱";
+        tab_display_count = "3";
+        tab_truncate_start_format = "#[fg=$muted,bg=$night]‹{count} ";
+        tab_truncate_end_format = "#[fg=$muted,bg=$night] {count}›";
+        tab_fullscreen_indicator = " 󰊓";
+        tab_floating_indicator = " 󰖲";
+        tab_sync_indicator = " ";
+        tab_bell_indicator = " ";
 
         command_hostname_command = "hostname";
-        command_hostname_format = "#[fg=$overlay2,bg=$mantle] {stdout} ";
+        command_hostname_format = "#[fg=$blue,bg=$night] 󰒋 {stdout}";
         command_hostname_interval = "0";
         command_hostname_rendermode = "static";
 
-        datetime = "#[fg=$text,bg=$mantle,bold] {format} ";
-        datetime_format = "%Y-%m-%d %H:%M";
+        datetime = "#[fg=$text,bg=$night,bold] {format} ";
+        datetime_format = "%H:%M";
         datetime_timezone = "America/Sao_Paulo";
       }
       // lib.mapAttrs' (name: lib.nameValuePair "color_${name}") palette;
@@ -142,7 +181,7 @@ in
 {
 
   xdg.configFile = {
-    "zellij/plugins/zjstatus.wasm".source = pkgs.zellijPlugins.zjstatus;
+    "zellij/plugins/zjstatus.wasm".source = zjstatus;
     "zellij/plugins/vim-zellij-navigator.wasm".source = pkgs.zellijPlugins.vim-zellij-navigator;
   };
 
@@ -150,7 +189,7 @@ in
     enable = true;
 
     settings = {
-      theme = "catppuccin-${config.my.theme.flavor}";
+      theme = "tokyo-night-dark";
       default_mode = "normal";
       default_layout = "tmux";
       scroll_buffer_size = 10000;
