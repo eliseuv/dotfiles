@@ -105,10 +105,12 @@ let
     });
   });
 
+  metrics = pkgs.writeShellScript "zellij-metrics" (builtins.readFile ./zellij-metrics.sh);
+
   # zjstatus (github.com/dj95/zjstatus) replaces zellij:tab-bar so tabs,
-  # mode and session/host info render in one bar in the theme's colors.
+  # mode, session, system usage and host info render in one bar in the theme's colors.
   # First launch after this changes: approve the pane's RunCommands
-  # permission prompt (press "y") so the hostname widget can run.
+  # permission prompt (press "y") so the hostname and metrics widgets can run.
   statusBar = {
     pane = {
       _props = {
@@ -123,7 +125,7 @@ let
 
         format_left = "{mode}#[fg=$violet,bg=$night,bold] 󰌢 {session}${divider}";
         format_center = "{tabs}";
-        format_right = "{command_hostname}";
+        format_right = "{command_metrics}${divider}{command_hostname}";
         format_space = "#[bg=$night]";
         format_hide_on_overlength = "true";
         border_enabled = "false";
@@ -148,6 +150,11 @@ let
         tab_floating_indicator = " 󰖲";
         tab_sync_indicator = " ";
         tab_bell_indicator = " ";
+
+        command_metrics_command = "${config.xdg.configHome}/zellij/metrics";
+        command_metrics_format = "{stdout}";
+        command_metrics_interval = "3";
+        command_metrics_rendermode = "dynamic";
 
         command_hostname_command = "hostname";
         command_hostname_format = "#[fg=$blue,bg=$night] 󰒋 {stdout} ";
@@ -176,6 +183,7 @@ in
 {
 
   xdg.configFile = {
+    "zellij/metrics".source = metrics;
     "zellij/plugins/zjstatus.wasm".source = zjstatus;
     "zellij/plugins/vim-zellij-navigator.wasm".source = pkgs.zellijPlugins.vim-zellij-navigator;
   };
