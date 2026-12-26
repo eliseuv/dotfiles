@@ -122,6 +122,8 @@ project epic (`aven epic add <task> <project-epic>`) when extracted.
   extraction `Acceptance` (pass/fail) and `Verification` (reproducible:
   commands, fixtures, expected output). Prefer a narrow vertical slice that
   exposes the architectural risk over a horizontal subsystem checklist.
+  `Deliverables` name the dependencies the checkpoint introduces, each in the
+  first one that uses it; a setup checkpoint adds none ahead of time.
 - **Open question** — task `kind=question` that `dep`-blocks what it gates (the
   epic itself while nothing is extracted). Park remaining uncertainty this way
   rather than expanding interrogation indefinitely.

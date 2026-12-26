@@ -85,6 +85,9 @@ Skills are shared by every agent, so each lives in one agent-neutral place:
 ## Code and git
 
 - **Make minimal changes**: Do not refactor unrelated code.
+- **Add dependencies as needed**: Add a dependency in the change that first
+  uses it, never ahead of time. When a plan already knows a later one, record
+  there which step brings it in.
 - **Work on the default branch**: Do not create work branches; commit directly
   to it as you go.
 - **Keep commits granular**: Create separate commits per logical change.
