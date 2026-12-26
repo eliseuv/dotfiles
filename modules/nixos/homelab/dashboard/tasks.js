@@ -140,6 +140,13 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !panel.hidden) setOpen(false);
   });
-  document.body.append(toggle, panel);
+  const config = document.createElement("a");
+  config.href = "/config/";
+  config.textContent = "Config";
+  config.id = "config-link";
+  const shortcuts = document.createElement("div");
+  shortcuts.id = "dashboard-shortcuts";
+  shortcuts.append(config, toggle);
+  document.body.append(shortcuts, panel);
   if (new URLSearchParams(location.search).get("tasks") === "1") setOpen(true);
 })();

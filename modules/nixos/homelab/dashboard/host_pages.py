@@ -1,6 +1,5 @@
 """The API behind the dashboard's host pages (hosts.nix), part of svcctl,
-which serves it at /api/hosts/. Read-only; the pages' switch button is
-svcctl's own.
+which serves it at /api/hosts/. The Config page uses the same read-only reports.
 configure() takes svcctl's `pages` section: `hosts` maps host names to
 {tile, hosts, user, switch, mdns, tailnet}. With `hosts` empty the host is
 this one and hostctl runs here; otherwise it runs there, through the

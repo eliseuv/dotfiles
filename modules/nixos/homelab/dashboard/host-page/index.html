@@ -30,10 +30,9 @@
     </header>
     <main>
       <nav aria-label="Host views">
-        <a href="#overview">Updates</a>
+        <a href="#history">History</a>
         <a id="process-link" role="link" aria-disabled="true" title="Processes require an online host">Processes</a>
         <a id="session-link" role="link" aria-disabled="true" title="Sessions require an online host">Sessions</a>
-        <a href="#history">History</a>
         <a href="#compare">Compare</a>
       </nav>
       <section class="card" id="availability" role="status" aria-atomic="true" hidden>
@@ -98,49 +97,9 @@
           </div>
         </dialog>
       </section>
-      <section id="activity" class="card" aria-label="Update activity" hidden>
-        <div id="switch-status" role="status" aria-atomic="true">
-          <h2 id="outcome">Checking update status…</h2>
-        </div>
-        <button id="activity-toggle" type="button" aria-controls="activity-details" hidden></button>
-        <div id="activity-details">
-          <p id="reason" role="status"></p>
-          <div class="bar">
-            <span id="run-time"></span>
-            <span id="duration"></span>
-          </div>
-          <ol id="stages" aria-label="Switch stages" hidden></ol>
-          <details id="switch-output">
-            <summary>Recent switch output</summary>
-            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
-            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
-            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
-          </details>
-        </div>
-      </section>
-      <div data-view="overview">
-        <section class="card" id="switch-panel" hidden>
-          <h2>Controls</h2>
-          <div class="actions"></div>
-        </section>
-        <section class="card" id="summary" aria-labelledby="config-title">
-          <h2 id="config-title">Configuration</h2>
-          <p id="report-error" class="error" hidden></p>
-          <p id="reboot-warning" class="tag warn" hidden>Reboot for new kernel</p>
-          <div id="config-panel" hidden>
-            <div id="config-summary"></div>
-            <div class="bar">
-              <p id="config-status" role="status"></p>
-              <div class="actions">
-                <button id="check-config" type="button">Check remote</button>
-                <button id="rebase-config" type="button" disabled>Rebase</button>
-                <button id="push-config" type="button" disabled>Push config</button>
-              </div>
-            </div>
-            <p id="config-result" role="status"></p>
-            <section id="commit-tree" aria-label="Commit history" hidden></section>
-          </div>
-        </section>
+      <div id="summary" hidden>
+        <p id="report-error" class="error" hidden></p>
+        <p id="reboot-warning" class="tag warn" hidden>Reboot for new kernel</p>
       </div>
       <section class="card" data-view="history" hidden>
         <h2>Generations</h2>
@@ -163,16 +122,7 @@
         <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
       </section>
     </main>
-    <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
-      <form method="dialog">
-        <h2 id="confirmation-title"></h2>
-        <p id="confirmation-message"></p>
-        <div class="actions">
-          <button value="cancel" autofocus>Cancel</button>
-          <button id="approve" value="approve"></button>
-        </div>
-      </form>
-    </dialog>
+    <script src="common.js"></script>
     <script src="sessions.js"></script>
     <script src="processes.js"></script>
     <script src="host.js"></script>

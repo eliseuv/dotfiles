@@ -1,10 +1,18 @@
 /* Task manager panel (tasks.js). */
 
-#tasks-toggle {
+#dashboard-shortcuts {
+  display: flex;
+  gap: 0.5rem;
   position: fixed;
   right: 1rem;
   bottom: 1rem;
   z-index: 50;
+}
+#config-link, #tasks-toggle {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  min-height: 2.75rem;
   padding: 0.35rem 0.8rem;
   border: 1px solid var(--card-border);
   border-radius: 2px;
@@ -18,14 +26,14 @@
 }
 
 #tasks-toggle[aria-expanded="true"],
-#tasks-toggle:hover {
+#tasks-toggle:hover, #config-link:hover {
   box-shadow: 0 0 0 1px rgb(var(--portal-orange));
 }
 
 #tasks-panel {
   position: fixed;
   right: 1rem;
-  bottom: 3.4rem;
+  bottom: 4.25rem;
   z-index: 50;
   width: min(64rem, calc(100vw - var(--facility-width, 0px) - 3rem));
   max-height: calc(100vh - 5rem);
@@ -43,6 +51,7 @@
   display: none;
 }
 
+html.dark #config-link,
 html.dark #tasks-toggle,
 html.dark #tasks-panel {
   color: rgb(var(--color-200));

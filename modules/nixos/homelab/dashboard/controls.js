@@ -477,7 +477,7 @@
         unit: has(name, "unit"),
         wake: has(name, "wake"),
         reboot: has(name, "reboot"),
-        // Tiles with a host page switch from there (its config button).
+        // Managed hosts switch from the shared Config page.
         switch: has(name, "switch") && !page,
         config: !!page,
         tailscale: has(name, "tailscale"),

@@ -228,8 +228,8 @@ let
     else
       a < b
   ) (lib.attrNames tiles);
-  # Served at /api/svc/tiles. `controls` are the buttons; the switch button
-  # moves to the host page when the tile has one. `uptime` names the host
+  # Served at /api/svc/tiles. `controls` are the buttons; managed hosts
+  # expose their switch actions on Config. `uptime` names the host
   # whose uptime the tile shows (hosts.nix): a page's host, or an SNMP
   # machine. A ports entry's `unit` is the name svcctl knows it by in
   # `units`, null without one. The rofi menu leaves out the tile of the

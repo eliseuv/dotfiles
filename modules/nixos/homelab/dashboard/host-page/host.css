@@ -459,50 +459,63 @@ body:has(#confirmation[open]) { overflow: hidden; }
 }
 
 #commit-tree { margin-top: 1rem; }
-#commit-tree h3 { font: 600 1.15rem var(--font-sign); margin: 0 0 0.5rem; }
-#commit-tree ol { list-style: none; font-size: 0.9rem; }
-#commit-tree li {
-  --lane: rgb(var(--portal-blue));
-  position: relative;
-  padding: 0.25rem 0.25rem 0.45rem 1.5rem;
-  background: linear-gradient(var(--lane) 0 0) 0.45rem 0 / 2px 100% no-repeat;
+#host-picker {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  padding: 0.2rem;
 }
-#commit-tree .remote { --lane: rgb(var(--portal-orange)); }
-#commit-tree .shared { --lane: var(--muted); }
-#commit-tree li:not(.omitted)::before {
+#host-picker a {
+  flex: 1 0 auto;
+  min-width: 5.25rem;
+  text-align: center;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--card-bg);
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--card-border);
+  border-radius: 0.35rem;
+  color: var(--text);
+}
+#host-picker a[aria-current] {
+  border-color: rgb(var(--portal-blue));
+  box-shadow: inset 0 -3px rgb(var(--portal-blue));
+}
+#host-picker small { display: block; color: var(--muted); font-weight: 400; }
+#host-picker small[data-state="up"] { color: rgb(var(--green)); }
+#host-picker small[data-state="failed"] { color: rgb(var(--red)); }
+#target { margin: 1.2rem 0 0.6rem; scroll-margin-top: 1rem; }
+#graph-note { font-size: 0.85rem; margin-top: 0.5rem; }
+#commit-tree ol { list-style: none; padding: 0; margin: 0; font-size: 0.9rem; }
+#commit-tree li { position: relative; padding: 0.4rem 0.25rem; }
+#commit-tree svg {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+#commit-tree li::before {
   content: "";
   position: absolute;
-  top: 1rem;
-  left: calc(0.45rem + 1px);
+  top: 50%;
+  left: var(--node);
   transform: translate(-50%, -50%);
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: var(--lane);
+  background: rgb(var(--portal-blue));
+  z-index: 1;
 }
-#commit-tree .forked .remote {
-  margin-left: 0.45rem;
-  border-left: 2px solid rgb(var(--portal-blue));
-  padding-left: 2rem;
-  background-position-x: 0.9rem;
-}
-#commit-tree .forked .remote::before { left: calc(0.9rem + 1px); }
-#commit-tree .forked .remote + .shared::after {
-  content: "";
-  position: absolute;
-  left: calc(0.45rem + 1px);
-  top: 0;
-  width: calc(0.9rem + 1px);
-  height: 0.95rem;
-  border: solid rgb(var(--portal-orange));
-  border-width: 0 2px 2px 0;
-  border-bottom-right-radius: 1rem;
-}
+#commit-tree li.deployed::before { background: rgb(var(--green)); }
+#commit-tree small { display: block; }
+#commit-tree strong { color: rgb(var(--green)); }
 #commit-tree .refs { display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem 0.6rem; min-height: 1.5rem; }
 #commit-tree .local-ref { color: rgb(var(--portal-blue)); }
 #commit-tree .remote-ref { color: rgb(var(--portal-orange)); }
 #commit-tree .deployed { background-color: rgb(var(--green) / 0.09); }
-#commit-tree .deployed strong { color: rgb(var(--green)); }
+
 
 .generation-tags {
   display: flex;

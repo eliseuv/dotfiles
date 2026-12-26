@@ -17,7 +17,7 @@
 # (services/remote-control.nix) as it does for its buttons. It caches what it
 # got, so a host that's off still shows its last report. That API is
 # read-only and open like svcctl's status, the dashboard's reach (LAN +
-# tailnet); the pages' switch button is svcctl's, behind its login.
+# tailnet). The shared Config page uses authenticated Git and action APIs.
 {
   config,
   lib,
@@ -77,27 +77,37 @@ let
   ) snmpMachines;
 
   svg = import ./_svg.nix;
-  # Static; host.js reads the host from the query string.
-  page = pkgs.linkFarm "host-page" {
-    "index.html" = pkgs.writeText "index.html" (
-      builtins.replaceStrings
-        [ "@favicon@" "@iris@" "@repo@" ]
-        [
-          (svg.iris "#ff9a00")
-          (svg.iris "black")
-          (lib.removeSuffix ".git" upstream)
-        ]
-        (builtins.readFile ./host-page/index.html)
+  dashboardPage =
+    name: template: assets:
+    pkgs.linkFarm name (
+      assets
+      // {
+        "index.html" = pkgs.writeText "index.html" (
+          builtins.replaceStrings
+            [ "@favicon@" "@iris@" "@repo@" ]
+            [
+              (svg.iris "#ff9a00")
+              (svg.iris "black")
+              (lib.removeSuffix ".git" upstream)
+            ]
+            (builtins.readFile template)
+        );
+        "common.js" = ./host-page/common.js;
+        "host.css" = ./host-page/host.css;
+      }
     );
+  page = dashboardPage "host-page" ./host-page/index.html {
     "sessions.js" = ./host-page/sessions.js;
     "processes.js" = ./host-page/processes.js;
-    "host.js" = pkgs.writeText "host.js" (
+    "host.js" = ./host-page/host.js;
+  };
+  configPage = dashboardPage "config-page" ./host-page/config.html {
+    "config.js" = pkgs.writeText "config.js" (
       "const switches = "
       + builtins.readFile ./switches.json
       + ";\n"
-      + builtins.readFile ./host-page/host.js
+      + builtins.readFile ./host-page/config.js
     );
-    "host.css" = ./host-page/host.css;
   };
 
   # Writes {rev, checked_at, evaluated_at, hosts: {<host>: {path} | {error}}}.
@@ -192,6 +202,7 @@ in
       };
     };
 
+    services.nginx.virtualHosts.dashboard.locations."/config/".alias = "${configPage}/";
     services.nginx.virtualHosts.dashboard.locations."/hosts/".alias = "${page}/";
 
     systemd.timers.dotfiles-eval = {
