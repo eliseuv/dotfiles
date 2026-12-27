@@ -55,11 +55,11 @@
         const finished = switchState === "switching" && next !== "switching";
         if (finished) {
           refreshHistory(true);
-          loadReport();
+          generations.load();
           checkConfig();
         }
         switchState = next;
-        if (!wasOnline && online) { loadReport(); checkConfig(); }
+        if (!wasOnline && online) checkConfig();
         renderSwitch();
         if (finished || !wasOnline) loadLog();
       })
@@ -309,7 +309,7 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
 
   const renderSwitch = () => {
     document.getElementById("switch-panel").hidden = !online || !data.switch;
-    activity.hidden = !online || !data.switch;
+    activity.hidden = !online || !data.switch || hostView() !== "#target";
     if (!data.switch) return;
     const state = switchState ?? "unknown";
     const current = runKind();
@@ -352,7 +352,7 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
   };
 
   const checkConfig = async () => {
-    if (!online || !data?.switch || checkingConfig || activeGit()) return;
+    if (hostView() !== "#target" || !online || !data?.switch || checkingConfig || activeGit()) return;
     checkingConfig = true;
     configReport = null;
     configControls();
@@ -508,25 +508,30 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
       configReport = null;
       document.getElementById("availability-title").textContent = state === "down"
         ? `${data.tile} is offline` : state === "windows" ? `${data.tile} is running Windows` : `${data.tile} status unknown`;
-      document.getElementById("availability-detail").textContent = "Controls return when NixOS is reachable.";
+      document.getElementById("availability-detail").textContent = "Controls return when NixOS is reachable. History and previously fetched comparisons use cached data.";
     }
   };
 
-  const loadReport = async (refresh = true) => {
-    if (!online) return;
-    const error = document.getElementById("report-error");
-    try {
-      const response = await fetch(`/api/hosts/${encodeURIComponent(host)}${refresh ? "?refresh=1" : ""}`);
-      if (!response.ok) throw new Error();
-      const { report, refreshing } = await response.json();
-      const kernel = path => report?.generations.find(g => g.path === path)?.kernel;
-      const current = kernel(report?.current), booted = kernel(report?.booted);
-      document.getElementById("reboot-warning").hidden = !current || !booted || current === booted;
-      error.hidden = true;
-      if (refreshing) setTimeout(() => loadReport(false), 2500);
-    } catch {
-      error.textContent = "Generation report unavailable.";
-      error.hidden = false;
+  const generations = createGenerationView();
+  const hostView = () => ["#history", "#compare"].includes(location.hash) ? location.hash : "#target";
+  const showView = () => {
+    const hash = hostView();
+    const view = hash === "#target" ? "updates" : hash.slice(1);
+    document.getElementById("host-views").hidden = !data;
+    for (const link of document.querySelectorAll("#host-views a")) {
+      if (link.hash === hash) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    for (const link of picker.querySelectorAll("a")) link.hash = hash;
+    for (const panel of document.querySelectorAll("[data-view]"))
+      panel.hidden = !data || panel.dataset.view !== view;
+    if (!data) return;
+    confirmation.close("cancel");
+    generations.render();
+    renderSwitch();
+    if (view === "updates") {
+      checkConfig();
+      if (switchOutput.open) loadLog();
     }
   };
 
@@ -620,7 +625,7 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
   };
 
   let historyTimer, historyRequest = 0;
-  let jumpToHost = location.hash === "#target";
+  let jumpToHost = Boolean(location.hash);
   const refreshHistory = async (force = false) => {
     clearTimeout(historyTimer);
     const request = ++historyRequest;
@@ -656,13 +661,17 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
     switchError = null;
     refreshHistory(true);
     pollSwitch();
-    loadReport();
+    if (data) generations.load(online);
     checkConfig();
   });
 
   // Each selection has its own document. No previous log, token or pending
   // response can be applied to a different host.
   const picker = document.getElementById("host-picker");
+  window.addEventListener("hashchange", () => {
+    showView();
+    document.getElementById("target").scrollIntoView();
+  });
   fetch("/api/svc/tiles", { headers: svcHeaders })
     .then(response => response.json())
     .then(({ tiles }) => {
@@ -683,6 +692,8 @@ ${countLabel(ahead, "local commit")}, ${countLabel(tags.length, "generation tag"
         }
       }
       if (host && !data) document.getElementById("host-title").textContent = "Unknown host · select another";
+      showView();
+      if (data) generations.load();
       pollSwitch();
     })
     .catch(() => { picker.textContent = "Could not load hosts. Reload the page to retry."; })

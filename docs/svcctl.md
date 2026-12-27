@@ -183,8 +183,11 @@ refuses with 403 before it can ask. See
 The **Config** shortcut opens `/config/`. Selecting a machine navigates
 to `/config/?host=<host>#target`. The picker resolves the host to a switchable
 tile before enabling actions. The active document owns its confirmation
-token and log requests. Manage opens History. Old `#overview` links redirect
-to Config with the same host.
+token and log requests. Config keeps Updates, History and Compare under
+the host picker. History and Compare use the cached generation API even
+when the host is offline. Manage opens Processes and also offers Sessions.
+Old Manage links with `#overview`, `#history` or `#compare` redirect to
+the corresponding Config view with the same host.
 
 The aggregate GET uses the same authentication as individual comparisons.
 It returns immediately and refreshes reachable hosts concurrently on demand,

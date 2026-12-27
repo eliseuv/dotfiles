@@ -23,17 +23,15 @@
       <div class="bar">
         <h1 id="title">Manage host</h1>
         <div class="toolbar">
-          <span id="load-status" role="status">Loading report…</span>
+          <span id="load-status" role="status">Checking host…</span>
           <button id="refresh" type="button">Refresh</button>
         </div>
       </div>
     </header>
     <main>
       <nav aria-label="Host views">
-        <a href="#history">History</a>
         <a id="process-link" role="link" aria-disabled="true" title="Processes require an online host">Processes</a>
         <a id="session-link" role="link" aria-disabled="true" title="Sessions require an online host">Sessions</a>
-        <a href="#compare">Compare</a>
       </nav>
       <section class="card" id="availability" role="status" aria-atomic="true" hidden>
         <h2 id="availability-title"></h2>
@@ -96,30 +94,6 @@
             <button id="kill" type="button">Force kill</button>
           </div>
         </dialog>
-      </section>
-      <div id="summary" hidden>
-        <p id="report-error" class="error" hidden></p>
-        <p id="reboot-warning" class="tag warn" hidden>Reboot for new kernel</p>
-      </div>
-      <section class="card" data-view="history" hidden>
-        <h2>Generations</h2>
-        <div class="toolbar"><label>Find generation <input type="search" id="history-search" placeholder="Number, revision, version or status" /></label><span id="history-count" role="status"></span></div>
-        <p id="no-results" hidden>No matching generations. Try a different search.</p>
-        <ol id="generations"></ol>
-      </section>
-      <section class="card" data-view="compare" hidden aria-labelledby="comparison-title">
-        <h2 id="comparison-title">Compare generations</h2>
-        <div class="toolbar">
-          <label>From <select id="compare-from"></select></label>
-          <button type="button" id="swap" disabled>Swap</button>
-          <label>To <select id="compare-to"></select></label>
-          <button type="button" id="compare" disabled>Compare</button>
-        </div>
-        <div class="toolbar" id="filters" hidden>
-          <label>Package <input type="search" id="package-search" placeholder="Search changes" /></label>
-          <label>Change <select id="change-kind"><option value="">All types</option><option>added</option><option>removed</option><option>updated</option><option>resized</option></select></label>
-        </div>
-        <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
       </section>
     </main>
     <script src="common.js"></script>

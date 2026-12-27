@@ -359,8 +359,8 @@ The usual `ar` picker still works.
 ### Host processes
 
 Open **Manage → Processes** on an online NixOS host tile over Tailscale and
-sign in with the dashboard login. If the host goes offline, the view returns
-to **History**. Use **Change host** to move between machines. The existing
+sign in with the dashboard login. If the host goes offline, the view links
+to cached generation history in **Config**. Use **Change host** to move between machines. The existing
 **Tasks** panel still shows Wheatley's usage by service.
 
 The process view samples every three seconds while visible. CPU needs two
@@ -382,13 +382,14 @@ for access and protection details.
 
 Open **Config** beside **Tasks** on Wheatley’s dashboard. The page opens
 with shared Git history and no host selected. Choose a host below the graph
-to see its status, recent switch output, controls and local repository.
+to open **Updates**, **History** or **Compare**. Updates shows the switch
+status, recent output, controls and local repository. Selecting another host
+keeps the same tab and loads that host’s data.
 On phones, **Jump to host** skips the graph. Each confirmation names the
 target host.
 
-Use **Manage** on a host tile for **History**, **Compare**, **Processes**
-and **Sessions**. It opens on History. **Change host** keeps the current
-view when available.
+Use **Manage** on a host tile for **Processes** and **Sessions**. It opens
+on Processes. **Change host** keeps the current view when available.
 
 Config shows progress for switches, upgrades, rebases and config
 pushes. Other dashboard clients see the same active operation and cannot
@@ -466,7 +467,7 @@ The test skips pulling, committing, tagging and pushing. It can restart live
 services. Deploy the updated configuration on Wheatley and the target host
 before using this button.
 
-**Full upgrade** under **Config → select a host → Controls** runs the unattended
+**Full upgrade** under **Config → select a host → Updates → Controls** runs the unattended
 form of `just upgrade`. Start on master with no tracked edits. The host
 rebases onto origin/master, updates all flake inputs, attempts the aven
 release bump and commits input changes. If neither the pull nor the update

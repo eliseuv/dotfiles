@@ -102,6 +102,7 @@ let
     "host.js" = ./host-page/host.js;
   };
   configPage = dashboardPage "config-page" ./host-page/config.html {
+    "generations.js" = ./host-page/generations.js;
     "config.js" = pkgs.writeText "config.js" (
       "const switches = "
       + builtins.readFile ./switches.json

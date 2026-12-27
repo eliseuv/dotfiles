@@ -128,13 +128,13 @@ button, select, summary { cursor: pointer; }
 button:disabled { opacity: 0.6; cursor: default; }
 button:enabled:hover, select:enabled:hover { border-color: rgb(var(--portal-blue)); }
 :focus-visible { outline: 2px solid rgb(var(--portal-blue)); outline-offset: 2px; }
-#switch, #compare, #approve {
+#switch, #run-compare, #approve {
   background: #ff9a00;
   border-color: transparent;
   color: #1b1f22;
   font-weight: 600;
 }
-#switch:enabled:hover, #compare:enabled:hover { background: #ffb544; }
+#switch:enabled:hover, #run-compare:enabled:hover { background: #ffb544; }
 dl, dd, ol { margin: 0; padding: 0; }
 #config-panel .bar { margin-top: 0.85rem; }
 #config-status { flex: 1 1 18rem; font-size: 0.9rem; }

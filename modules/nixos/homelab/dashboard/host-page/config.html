@@ -38,53 +38,80 @@
         <h2 id="host-title">Select a host</h2>
         <div id="host-picker" aria-label="Select a host"></div>
       </div>
+      <nav id="host-views" aria-label="Host views" hidden>
+        <a href="#target">Updates</a>
+        <a href="#history">History</a>
+        <a href="#compare">Compare</a>
+      </nav>
       <section class="card" id="availability" role="status" aria-atomic="true" hidden>
         <h2 id="availability-title"></h2>
         <p id="availability-detail"></p>
       </section>
-      <section id="activity" class="card" aria-label="Update activity" hidden>
-        <div id="switch-status" role="status" aria-atomic="true">
-          <h2 id="outcome">Checking update status…</h2>
-        </div>
-        <button id="activity-toggle" type="button" aria-controls="activity-details" hidden></button>
-        <div id="activity-details">
-          <p id="reason" role="status"></p>
-          <div class="bar">
-            <span id="run-time"></span>
-            <span id="duration"></span>
+      <p id="report-error" class="error" hidden></p>
+      <p id="reboot-warning" class="tag warn" hidden>Reboot for new kernel</p>
+      <div data-view="updates" hidden>
+        <section id="activity" class="card" aria-label="Update activity" hidden>
+          <div id="switch-status" role="status" aria-atomic="true">
+            <h2 id="outcome">Checking update status…</h2>
           </div>
-          <ol id="stages" aria-label="Switch stages" hidden></ol>
-          <details id="switch-output">
-            <summary>Recent switch output</summary>
-            <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
-            <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
-            <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
-          </details>
-        </div>
-      </section>
-      <div id="checkout" hidden>
-        <section class="card" id="switch-panel" hidden>
-          <h2>Controls</h2>
-          <div class="actions"></div>
-        </section>
-        <section class="card" id="summary" aria-labelledby="config-title">
-          <h2 id="config-title">Local repository</h2>
-          <p id="report-error" class="error" hidden></p>
-          <p id="reboot-warning" class="tag warn" hidden>Reboot for new kernel</p>
-          <div id="config-panel" hidden>
-            <div id="config-summary"></div>
+          <button id="activity-toggle" type="button" aria-controls="activity-details" hidden></button>
+          <div id="activity-details">
+            <p id="reason" role="status"></p>
             <div class="bar">
-              <p id="config-status" role="status"></p>
-              <div class="actions">
-                <button id="check-config" type="button">Check remote</button>
-                <button id="rebase-config" type="button" disabled>Rebase</button>
-                <button id="push-config" type="button" disabled>Push config</button>
-              </div>
+              <span id="run-time"></span>
+              <span id="duration"></span>
             </div>
-            <p id="config-result" role="status"></p>
+            <ol id="stages" aria-label="Switch stages" hidden></ol>
+            <details id="switch-output">
+              <summary>Recent switch output</summary>
+              <div class="toolbar"><button type="button" id="refresh-log">Refresh output</button><span id="log-status" role="status"></span></div>
+              <p class="muted">Last 300 journal lines from this boot. May include earlier switches.</p>
+              <pre id="log-output" tabindex="0" aria-label="Recent switch output"></pre>
+            </details>
           </div>
         </section>
+        <div id="checkout" hidden>
+          <section class="card" id="switch-panel" hidden>
+            <h2>Controls</h2>
+            <div class="actions"></div>
+          </section>
+          <section class="card" id="summary" aria-labelledby="config-title">
+            <h2 id="config-title">Local repository</h2>
+            <div id="config-panel" hidden>
+              <div id="config-summary"></div>
+              <div class="bar">
+                <p id="config-status" role="status"></p>
+                <div class="actions">
+                  <button id="check-config" type="button">Check remote</button>
+                  <button id="rebase-config" type="button" disabled>Rebase</button>
+                  <button id="push-config" type="button" disabled>Push config</button>
+                </div>
+              </div>
+              <p id="config-result" role="status"></p>
+            </div>
+          </section>
+        </div>
       </div>
+      <section class="card" data-view="history" hidden>
+        <h2>Generations</h2>
+        <div class="toolbar"><label>Find generation <input type="search" id="history-search" placeholder="Number, revision, version or status" /></label><span id="history-count" role="status"></span></div>
+        <p id="no-results" hidden>No matching generations. Try a different search.</p>
+        <ol id="generations"></ol>
+      </section>
+      <section class="card" data-view="compare" hidden aria-labelledby="comparison-title">
+        <h2 id="comparison-title">Compare generations</h2>
+        <div class="toolbar">
+          <label>From <select id="compare-from"></select></label>
+          <button type="button" id="swap" disabled>Swap</button>
+          <label>To <select id="compare-to"></select></label>
+          <button type="button" id="run-compare" disabled>Compare</button>
+        </div>
+        <div class="toolbar" id="filters" hidden>
+          <label>Package <input type="search" id="package-search" placeholder="Search changes" /></label>
+          <label>Change <select id="change-kind"><option value="">All types</option><option>added</option><option>removed</option><option>updated</option><option>resized</option></select></label>
+        </div>
+        <div id="comparison" aria-live="polite">Choose two kept generations to compare.</div>
+      </section>
     </main>
     <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
       <form method="dialog">
@@ -97,6 +124,7 @@
       </form>
     </dialog>
     <script src="common.js"></script>
+    <script src="generations.js"></script>
     <script src="config.js"></script>
   </body>
 </html>
