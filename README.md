@@ -359,6 +359,13 @@ their dependencies installed: when one fails to set up for a missing module,
 add its name to `extraComponents`. It also reasserts the proxy and framing
 settings under **Settings → System → Network** on every start.
 
+Snapshots go to the NAS drive share every night (`backup.nix`), with the
+database copied apart into `snapshot/`. To restore, stop
+`home-assistant.service`, run
+`sudo restic-home-assistant restore latest --target <dir>`, copy
+`/var/lib/hass` back, and put the database from `snapshot/` into `/var/lib/hass`
+as the `hass` user.
+
 The F-Droid build of the Companion app has no location tracking, so it can't
 tell who is home. Its notifications need **Always** in the app's WebSocket
 (local push) setting, and Tailscale on when away.

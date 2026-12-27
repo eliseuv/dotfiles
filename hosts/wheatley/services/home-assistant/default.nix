@@ -57,6 +57,8 @@ let
 in
 {
 
+  imports = [ ./backup.nix ];
+
   services.home-assistant = {
     enable = true;
     extraComponents = [
