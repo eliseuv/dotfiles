@@ -102,6 +102,12 @@ work unprompted — extraction makes it available, the user picks it up.
 Extraction may leave new POCs or checkpoints as `backlog` drafts; name them in
 the report, since they need Acceptance and Verification from the user.
 
+When the epic has no plan items and no open child tasks left after that,
+compare the result with its `## Goals` and offer to close it: ask the user,
+and set the epic `done` only on a yes, after an `Evidence:` note on how each
+goal was met. A goal not met means the plan is missing work, which is a
+`scope` conversation, not a reason to close.
+
 ## 5. Commit and hand off
 
 Commit each closed checkpoint on the default branch: its code, tests and any
