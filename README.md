@@ -337,6 +337,14 @@ encrypted key into your agent before using the menu, and make sure the
 Wheatley host key is trusted for the name the menu uses (`wheatley` on the
 tailnet or `wheatley.local` on the LAN).
 
+### Heartbeat
+
+Wheatley pings [healthchecks.io](https://healthchecks.io) every minute
+(`hosts/wheatley/services/heartbeat.nix`). When the pings stop, because he
+crashed or lost power or internet, healthchecks.io sends the alert. The check
+is set there to a period of 1 minute and a grace time of 5; its ping URL is the
+`healthchecks/wheatley-ping-url` secret.
+
 ### Home Assistant
 
 Home Assistant runs on Wheatley

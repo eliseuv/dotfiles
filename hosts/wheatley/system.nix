@@ -16,6 +16,7 @@ in
     ./services/drive.nix
     ./services/home-assistant
     ./services/beszel.nix
+    ./services/heartbeat.nix
     ./services/aven.nix
   ];
 
