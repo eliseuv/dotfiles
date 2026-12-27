@@ -77,7 +77,7 @@ scope, a recommendation first. **Write each accepted finding immediately**:
 | Scope boundary | the POC's `## Scope` or the project epic's `## Non-goals` |
 | Decision, ruled-out approach, assumption, risk | note on the project epic |
 | Unresolved decision | `kind=question` task blocking what it gates |
-| Implementation found complete | run its acceptance; record `Evidence:` then `done` — or leave it `active` with a note saying what is missing |
+| Implementation found complete | run its acceptance; record `Evidence:` then `done`, and extract (§4) — or leave it `active` with a note saying what is missing |
 | Superseded checkpoint | as a task, cancel with a note naming the replacement and move its dependents; as a plan item, edit the plan |
 
 Each inbox entry leaves `inbox` once represented — moved into the structure, or
@@ -86,8 +86,12 @@ canceled with a note saying where it went.
 ## 4. Finish
 
 ```sh
+aven-extract --epic <ref>    # only on an active epic, if this pass closed or planned work
 aven-lint --epic <ref>
 ```
+
+Name what extraction made ready, and any `backlog` draft that still needs
+Acceptance and Verification from the user.
 
 Rewrite the handoff as a new `Handoff:` note on the project epic, in the
 `handoff` skill's format: the current
