@@ -1,5 +1,5 @@
 (() => {
-  const { host, svcHeaders, el, ago, date, commit } = dashboardPage;
+  const { host, svcHeaders, el, ago, date, commit, duration } = dashboardPage;
   let online = false;
   let pages = [];
   let data = null;
@@ -27,10 +27,18 @@
     const request = ++switchPollRequest;
     fetch("/api/svc/status", { headers: svcHeaders })
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
+      .catch(() => null)
       .then((status) => {
         if (request !== switchPollRequest) return;
-        showHosts(status);
+        showHosts(status ?? {});
         if (!data) return;
+        if (!status) {
+          setLiveAvailability("unknown");
+          switchState = "unknown";
+          switchDetail = null;
+          renderSwitch();
+          return;
+        }
         const wasOnline = online;
         setLiveAvailability(status.tiles?.[data.tile] ?? "unknown");
         const previousGit = activeGit();
@@ -63,15 +71,7 @@
         renderSwitch();
         if (finished || !wasOnline) loadLog();
       })
-      .catch(() => {
-        if (request !== switchPollRequest) return;
-        showHosts({});
-        if (!data) return;
-        setLiveAvailability("unknown");
-        switchState = "unknown";
-        switchDetail = null;
-        renderSwitch();
-      })
+      .catch(error => console.error("Could not display host status", error))
       .finally(() => {
         if (request === switchPollRequest)
           switchTimer = setTimeout(pollSwitch, switchState === "switching" || activeOperation() ? 3000 : 15000);
