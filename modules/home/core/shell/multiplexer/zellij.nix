@@ -220,6 +220,9 @@ in
       copy_on_select = true;
       pane_frames = true;
       pane_frame_style = "titles";
+      # No resurrection: restored panes wait at "Waiting to run", including
+      # plain nushell ones, which zsh's exec makes look like commands.
+      session_serialization = false;
     };
 
     # No default_tab_template: it would override the tab's hide_floating_panes,
