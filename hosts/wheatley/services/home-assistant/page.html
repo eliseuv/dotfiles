@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Home Assistant inside the dashboard, at /home/. default.nix fills in the
+     icons and Home Assistant's port. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home · Aperture Science</title>
+    <link rel="icon" href="@favicon@" />
+    <link rel="stylesheet" href="host.css" />
+    <style>
+      :root {
+        --aperture-iris: url("@iris@");
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        max-width: none;
+        height: 100dvh;
+        padding: 0;
+      }
+      header {
+        padding: 0.4rem 1rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+      }
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      #unavailable {
+        max-width: 40rem;
+        margin: 2rem auto;
+      }
+    </style>
+  </head>
+  <body data-port="@port@">
+    <header class="bar">
+      <a class="back" href="/">← Dashboard</a>
+      <h1>Home</h1>
+      <a id="open" target="_blank" rel="noopener">Open in new tab</a>
+    </header>
+    <main>
+      <section class="card" id="unavailable" role="status" hidden>
+        <h2>Home Assistant isn’t answering</h2>
+        <p>It may be stopped or still starting. This page keeps trying.</p>
+      </section>
+      <iframe id="home" title="Home Assistant" allow="fullscreen; clipboard-write" hidden></iframe>
+    </main>
+    <script>
+      (() => {
+        // By whatever name the dashboard was opened with, so the same page
+        // works on the LAN and the tailnet.
+        const url = `http://${location.hostname}:${document.body.dataset.port}/`;
+        const frame = document.getElementById("home");
+        const unavailable = document.getElementById("unavailable");
+        document.getElementById("open").href = url;
+        // Checked first: a frame that fails to load shows the browser's own
+        // error page and gives no error event. The reply is opaque, but any
+        // reply means it's up.
+        const connect = async () => {
+          try {
+            await fetch(`${url}manifest.json`, {
+              mode: "no-cors",
+              cache: "no-store",
+              signal: AbortSignal.timeout(5000),
+            });
+          } catch {
+            unavailable.hidden = false;
+            setTimeout(connect, 5000);
+            return;
+          }
+          unavailable.hidden = true;
+          frame.src = url;
+          frame.hidden = false;
+        };
+        connect();
+      })();
+    </script>
+  </body>
+</html>

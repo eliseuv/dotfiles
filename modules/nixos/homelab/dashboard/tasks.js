@@ -144,9 +144,13 @@
   config.href = "/config/";
   config.textContent = "Config";
   config.id = "config-link";
+  const home = document.createElement("a");
+  home.href = "/home/";
+  home.textContent = "Home";
+  home.id = "home-link";
   const shortcuts = document.createElement("div");
   shortcuts.id = "dashboard-shortcuts";
-  shortcuts.append(config, toggle);
+  shortcuts.append(home, config, toggle);
   document.body.append(shortcuts, panel);
   if (new URLSearchParams(location.search).get("tasks") === "1") setOpen(true);
 })();

@@ -26,6 +26,8 @@ let
       "127.0.0.1/32"
       "::1/128"
     ];
+    # The dashboard's /home/ page frames it from another origin.
+    use_x_frame_options = false;
   };
   # Its first storage format, which it upgrades and fills with defaults.
   httpSeed = pkgs.writeText "home-assistant-http.json" (
@@ -36,6 +38,22 @@ let
       data = httpSettings;
     }
   );
+
+  dashboard = ../../../../modules/nixos/homelab/dashboard;
+  svg = import (dashboard + "/_svg.nix");
+  page = pkgs.linkFarm "home-page" {
+    "index.html" = pkgs.writeText "index.html" (
+      builtins.replaceStrings
+        [ "@favicon@" "@iris@" "@port@" ]
+        [
+          (svg.iris "#ff9a00")
+          (svg.iris "black")
+          (toString port)
+        ]
+        (builtins.readFile ./page.html)
+    );
+    "host.css" = dashboard + "/host-page/host.css";
+  };
 in
 {
 
@@ -82,6 +100,10 @@ in
       unit = "home-assistant.service";
     };
   };
+
+  # The dashboard's page around it, linked from its shortcuts
+  # (dashboard/tasks.js).
+  services.nginx.virtualHosts.dashboard.locations."/home/".alias = "${page}/";
 
   # HTTPS with a real certificate, as for Jellyfin (media/jellyfin.nix, which
   # says why node serve).

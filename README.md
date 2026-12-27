@@ -346,6 +346,8 @@ Home Assistant runs on Wheatley
   certificate. Use this one in the Companion app, at home too.
 - `http://wheatley.local:8123` on the LAN. The login crosses the LAN
   unencrypted.
+- **Home**, beside **Config** on the dashboard, opens it inside the dashboard
+  at `/home/`.
 
 **After the first start, create the owner account at once.** Until then
 anyone on the LAN or tailnet can. Set the home's name, location and units
