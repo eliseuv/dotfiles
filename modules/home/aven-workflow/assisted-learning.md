@@ -48,6 +48,12 @@ The curriculum in aven is the explicit exception, below. Everything else is mine
 - **Extracting the next unit**: when a unit goes `done`, run
   `aven-extract --epic <ref>` to turn every unit now ready into a task. That
   is carrying out the plan, not changing it.
+- **Closing the epic**: when no plan items and no open child tasks are left
+  after that, go through the epic's `## Goals` with me — each is a capability
+  I should be able to show or explain without notes — and offer to close it.
+  Set the epic `done` only on my yes, after an `Evidence:` note on how each
+  goal was met. A goal not met means the curriculum is missing a unit: that is
+  a `scope` conversation, not a reason to close.
 - **The handoff**: when I stop mid-work, a `Handoff:` note on the epic
   through the `handoff` skill — the goal, where we stopped, the next step.
 
