@@ -2,12 +2,14 @@
 show_metrics() {
     #      reader            icon unit  color   warn critical
     metric read_cpu          ''  '%'   cyan    75   90
-    metric read_memory       ''  '%'   violet  75   90
+    metric read_memory       ''  'G'   violet  75   90
     metric read_temperature  '󰔏'  '°C'  orange  75   85
     : # An empty list is valid.
 }
 
-# Readers print one integer or nothing when the reading is unavailable.
+# Readers print nothing when the reading is unavailable. Otherwise they print
+# the integer compared against the thresholds, optionally followed by the text
+# to show in its place.
 read_cpu() {
     local user nice system idle wait irq softirq steal busy total uptime now
     local sample cpu last previous_busy previous_total
@@ -34,7 +36,7 @@ read_cpu() {
 }
 
 read_memory() {
-    local memory available key value
+    local memory available used tenths key value
     memory=0
     available=
     while read -r key value _; do
@@ -44,7 +46,10 @@ read_memory() {
         esac
     done < /proc/meminfo
     if (( memory > 0 )) && [[ -n $available ]]; then
-        printf '%d' "$((100 * (memory - available) / memory))"
+        used=$((memory - available))
+        # /proc/meminfo counts KiB; round to tenths of a GiB.
+        tenths=$(((used * 10 + 524288) / 1048576))
+        printf '%d %d.%d' "$((100 * used / memory))" "$((tenths / 10))" "$((tenths % 10))"
     fi
 }
 
@@ -78,8 +83,9 @@ read_temperature() {
 }
 
 metric() {
-    local reader=$1 icon=$2 unit=$3 color=$4 warning=$5 critical=$6 value
-    value=$("$reader") || return 0
+    local reader=$1 icon=$2 unit=$3 color=$4 warning=$5 critical=$6 output value shown
+    output=$("$reader") || return 0
+    read -r value shown <<< "$output"
     [[ $value =~ ^-?[0-9]+$ ]] || return 0
     if (( value >= critical )); then
         color=red
@@ -87,7 +93,7 @@ metric() {
         color=amber
     fi
     # shellcheck disable=SC2016 # zjstatus resolves $night.
-    printf '#[fg=$%s,bg=$night] %s %d%s ' "$color" "$icon" "$value" "$unit"
+    printf '#[fg=$%s,bg=$night] %s %s%s ' "$color" "$icon" "${shown:-$value}" "$unit"
     rendered=true
 }
 
