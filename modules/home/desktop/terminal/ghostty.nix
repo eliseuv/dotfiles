@@ -16,7 +16,11 @@ in
 
     # Its ssh wrapper (shell-integration-features below). Ghostty injects this
     # only into a shell it starts itself, and it starts zsh.
+    # GHOSTTY_SHELL_FEATURES is only set in shells Ghostty spawns (not in tmux
+    # panes or ssh logins), and the integration reads it without `?`, so its
+    # sudo/ssh wrappers fail elsewhere unless it defaults to empty.
     programs.nushell.extraConfig = ''
+      $env.GHOSTTY_SHELL_FEATURES = ($env.GHOSTTY_SHELL_FEATURES? | default "")
       source ${config.programs.ghostty.package}/share/ghostty/shell-integration/nushell/vendor/autoload/ghostty.nu
       use ghostty *
     '';
