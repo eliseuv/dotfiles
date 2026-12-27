@@ -14,6 +14,7 @@ in
     ./services/ttyd.nix
     ./services/pluto.nix
     ./services/drive.nix
+    ./services/home-assistant
     ./services/beszel.nix
     ./services/aven.nix
   ];

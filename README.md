@@ -29,6 +29,7 @@ This repository contains my personal NixOS and Home Manager configuration, manag
 - **Browser sessions**: `snss` reads and safely edits Brave's open tabs and windows; the `snss` agent skill drives it
 - **Codex Remote Control**: private service socket and [app pairing helper](docs/codex-remote-control.md)
 - **Homelab Dashboard**: Wheatley's dashboard wakes, powers off, restarts, switches and opens terminals on the other hosts ([svcctl](docs/svcctl.md))
+- **Home automation**: Home Assistant on Wheatley, for the LAN and tailnet only ([Home Assistant](#home-assistant))
 - **Other Inputs**: `spicetify-nix`, `yt-x`, `catppuccin`, `nix-minecraft`
 
 ## Structure
@@ -335,6 +336,30 @@ Wheatley. OpenSSH uses your local identities and agent as usual. Load an
 encrypted key into your agent before using the menu, and make sure the
 Wheatley host key is trusted for the name the menu uses (`wheatley` on the
 tailnet or `wheatley.local` on the LAN).
+
+### Home Assistant
+
+Home Assistant runs on Wheatley
+(`hosts/wheatley/services/home-assistant/`), on the LAN and tailnet only:
+
+- `https://wheatley.taild628c9.ts.net:8443` on the tailnet, with a trusted
+  certificate. Use this one in the Companion app, at home too.
+- `http://wheatley.local:8123` on the LAN. The login crosses the LAN
+  unencrypted.
+
+**After the first start, create the owner account at once.** Until then
+anyone on the LAN or tailnet can. Set the home's name, location and units
+there: this repository is public, and setting any of them in Nix locks them
+all in the UI.
+
+Add devices and automations in the UI. Nix sets which integrations have
+their dependencies installed: when one fails to set up for a missing module,
+add its name to `extraComponents`. It also reasserts the proxy and framing
+settings under **Settings → System → Network** on every start.
+
+The F-Droid build of the Companion app has no location tracking, so it can't
+tell who is home. Its notifications need **Always** in the app's WebSocket
+(local push) setting, and Tailscale on when away.
 
 ### Agent sessions
 
