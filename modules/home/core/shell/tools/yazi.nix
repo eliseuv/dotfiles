@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
 
   programs.yazi = {
@@ -24,8 +24,9 @@
         ];
         prepend_previewers = [
           {
-            mime = "text/markdown";
-            run = "glow";
+            # Not by mime: libmagic reports Markdown as text/plain
+            url = "*.md";
+            run = ''piper -- CLICOLOR_FORCE=1 ${lib.getExe pkgs.glow} -w=$w -s=dark "$1"'';
           }
         ];
       };
@@ -73,8 +74,8 @@
         package = pkgs.yaziPlugins.git;
         setup = true;
       };
-      glow = pkgs.yaziPlugins.glow;
       lazygit = pkgs.yaziPlugins.lazygit;
+      piper = pkgs.yaziPlugins.piper;
       rsync = pkgs.yaziPlugins.rsync;
     };
   };
