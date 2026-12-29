@@ -5,7 +5,6 @@
   inputs,
   system,
   pkgs,
-  pkgs-master,
 }:
 let
   inherit (inputs.nixpkgs) lib;
@@ -72,7 +71,7 @@ let
     user: hostName:
     inputs.home-manager.lib.homeManagerConfiguration {
       inherit pkgs;
-      extraSpecialArgs = { inherit inputs pkgs-master; };
+      extraSpecialArgs = { inherit inputs; };
       modules =
         sharedModules hostName
         ++ importTree ../modules/home

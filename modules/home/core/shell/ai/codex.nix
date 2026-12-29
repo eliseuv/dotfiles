@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  pkgs-master,
   ...
 }:
 {
@@ -12,9 +11,7 @@
   programs.codex = {
     enable = true;
 
-    # nixos-unstable lags upstream releases for this package; track
-    # nixpkgs master instead
-    package = pkgs-master.codex;
+    package = pkgs.codex;
 
     rules.system-test =
       lib.mkIf

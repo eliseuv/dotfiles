@@ -1,9 +1,9 @@
-{ lib, pkgs-master, ... }:
+{ lib, pkgs, ... }:
 let
-  # Escape hatch for a release newer than nixpkgs-master: run
+  # Escape hatch for a release newer than nixpkgs: run
   # `just pin-claude-code [version]` and point this at the manifest it writes,
   # e.g. ./claude-code-manifest.json. Set back to null (and delete the file)
-  # once nixpkgs-master catches up, or this pin silently holds you back.
+  # once nixpkgs catches up, or this pin silently holds you back.
   manifestOverride = null;
 in
 {
@@ -11,13 +11,11 @@ in
   programs.claude-code = {
     enable = true;
 
-    # nixos-unstable lags upstream releases for this package; track
-    # nixpkgs master instead
     package =
       if manifestOverride == null then
-        pkgs-master.claude-code
+        pkgs.claude-code
       else
-        pkgs-master.claude-code.override { manifest = lib.importJSON manifestOverride; };
+        pkgs.claude-code.override { manifest = lib.importJSON manifestOverride; };
   };
 
   home.shellAliases.a = "claude";

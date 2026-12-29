@@ -23,14 +23,10 @@
 
   inputs = {
 
-    nixpkgs.url = "nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     # Stable Nixpkgs
     nixpkgs-stable.url = "nixpkgs/nixos-26.05";
-
-    # Nixpkgs master, used for packages that need to track upstream releases
-    # more closely than nixos-unstable does (e.g. claude-code)
-    nixpkgs-master.url = "github:NixOS/nixpkgs/master";
 
     # Home Manager
     home-manager = {
@@ -129,14 +125,7 @@
         config.allowUnfree = true;
       };
 
-      # Imported once here and shared via extraSpecialArgs, rather than
-      # re-imported (and re-evaluated) by every module that needs it
-      pkgs-master = import inputs.nixpkgs-master {
-        inherit system;
-        config.allowUnfree = true;
-      };
-
-      hosts = import ./lib { inherit inputs system pkgs pkgs-master; };
+      hosts = import ./lib { inherit inputs system pkgs; };
 
       patches = import ./lib/patches.nix {
         inherit (nixpkgs) lib;
