@@ -36,11 +36,11 @@ in
       '';
       added = "2026-12-04";
       status = {
-        checked = "2026-12-04";
+        checked = "2026-12-29";
         note = ''
-          SymbolServer master (last commit 2026-06-18) still has the unguarded
-          cache[:Core][:_apply] push; no issue or PR mentions Julia 1.13 or
-          _apply in SymbolServer.jl or LanguageServer.jl.
+          SymbolServer's latest release is still v8.0.1 and its last commit is
+          from 2026-06-18, so precompiling on 1.13 was not retried. Evaluation
+          now warns that julia-bin 1.12.7 is marked for removal from nixpkgs.
         '';
       };
       locations = [ "modules/home/core/development/languages/julia.nix" ];

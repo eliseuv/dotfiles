@@ -40,11 +40,10 @@ in
       '';
       added = "2026-11-27";
       status = {
-        checked = "2026-11-27";
+        checked = "2026-12-29";
         note = ''
-          climax #55 and #56 open. The locked nh 4.5.0 still ships an nh.nu
-          using `spans`. nh 4.5.1 (nixpkgs #594269, not in the lock yet) still
-          locks caress 0.3.0.
+          climax #55 is closed and #56 merged on 2026-11-28, but the locked nh
+          4.5.2 still ships an nh.nu using `spans`.
         '';
       };
     };

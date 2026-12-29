@@ -30,12 +30,10 @@ in
       '';
       added = "2026-11-07";
       status = {
-        checked = "2026-11-27";
+        checked = "2026-12-29";
         note = ''
-          Not re-tested visually. Running on GLaDOS with the flag: Hyprland
-          0.57.2, Brave 1.100.58, all outputs in sRGB. No matching Hyprland
-          issue found. 0.57.2's color management fix (Hyprland #16897)
-          concerns sdrsaturation only, per its description.
+          Not re-tested visually. Locked Hyprland 0.57.2 and Brave 1.101.68;
+          all GLaDOS outputs are in sRGB.
         '';
       };
       locations = [ "modules/home/desktop/browser/default.nix" ];

@@ -37,11 +37,9 @@ in
       '';
       added = "2026-08-13";
       status = {
-        checked = "2026-11-27";
+        checked = "2026-12-29";
         note = ''
-          No upstream report known. Not re-tested without the wait since it
-          was added. The lock has hyprpaper 0.8.5, whose release notes list no
-          startup or rendering fix.
+          Not re-tested without the wait. The lock still has hyprpaper 0.8.5.
         '';
       };
     };

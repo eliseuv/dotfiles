@@ -56,11 +56,12 @@ in
       '';
       added = "2026-12-05";
       status = {
-        checked = "2026-12-05";
+        checked = "2026-12-29";
         note = ''
-          Switched on GLaDOS only: the steps removed the twelve managed skill
-          directories and both aven copies, and kept standup, synced and
-          .trash. chell, rattmann, tardis and wheatley not switched yet.
+          GLaDOS and wheatley are switched: every managed skill in
+          ~/.claude/skills is a link and ~/.codex/skills/aven does not exist.
+          chell and tardis were offline, and rattmann was not reachable, so
+          none of the three is verified.
         '';
       };
     };

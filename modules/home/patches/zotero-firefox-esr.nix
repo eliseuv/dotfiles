@@ -32,11 +32,10 @@ in
       '';
       added = "2026-10-01";
       status = {
-        checked = "2026-11-27";
+        checked = "2026-12-29";
         note = ''
-          The lock contains #572466 and has zotero 10.0.9, which still refuses
-          to evaluate: it depends on insecure
-          firefox-esr-140-bin-unwrapped-140.17.0esr.
+          Locked zotero 10.0.10 still refuses to evaluate: it depends on
+          insecure firefox-esr-140-bin-unwrapped-140.17.0esr.
         '';
       };
       # Evaluates once the insecure Firefox dependency is gone

@@ -28,13 +28,10 @@ in
       '';
       added = "2026-12-14";
       status = {
-        checked = "2026-12-14";
+        checked = "2026-12-29";
         note = ''
-          On 2026-12-14 chell froze with no log during two large home builds
-          (14:26, 15:47), on two generations with the same kernel, then froze
-          about 4 s into two boots in a row and booted normally a few minutes
-          later. No out-of-memory, lockup or machine-check messages were logged.
-          memtest86+ not run yet.
+          Not checked: chell was offline. No memtest86+ result has been
+          recorded.
         '';
       };
     };

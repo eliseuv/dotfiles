@@ -37,12 +37,10 @@ in
       '';
       added = "2026-11-27";
       status = {
-        checked = "2026-11-27";
+        checked = "2026-12-29";
         note = ''
-          LazyVim #7276, which makes the same change in the extra, is open; a
-          contributor there suggests removing the extra instead. The installed
-          LazyVim (0fa4a847) and the extra on LazyVim's default branch still
-          rely on setup().
+          LazyVim #7276 is open. The installed LazyVim (3160cd5e) and the
+          extra on LazyVim's default branch do not set vim.g.lean_config.
         '';
       };
     };

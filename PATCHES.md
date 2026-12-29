@@ -13,7 +13,7 @@ Clears the old skill layout before Home Manager links the new one: directories u
 - **Upstream**: none known
 - **Remove when**: Every evf home (GLaDOS, chell, rattmann, tardis, wheatley) has switched to a generation with ~/.agents/skills: on each, ~/.claude/skills/<skill> is a link for every managed skill and ~/.codex/skills/aven does not exist.
 - **Added**: 2026-12-05
-- **Status** (2026-12-05): Switched on GLaDOS only: the steps removed the twelve managed skill directories and both aven copies, and kept standup, synced and .trash. chell, rattmann, tardis and wheatley not switched yet.
+- **Status** (2026-12-29): GLaDOS and wheatley are switched: every managed skill in ~/.claude/skills is a link and ~/.codex/skills/aven does not exist. chell and tardis were offline, and rattmann was not reachable, so none of the three is verified.
 - **Active on**: evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
 
 ## brave-fullscreen-video-washout
@@ -25,7 +25,7 @@ Launches Brave with WaylandWpColorManagerV1 disabled. In fullscreen, native-Wayl
 - **Upstream**: none known
 - **Remove when**: Launched without the flag (brave --disable-features=OutdatedBuildDetector,UseChromeOSDirectVideoDecoder), a fullscreen YouTube video on Hyprland looks the same as windowed. Also drop it if an output is switched to HDR (cm = "hdr"), which the flag prevents Brave from using.
 - **Added**: 2026-11-07
-- **Status** (2026-11-27): Not re-tested visually. Running on GLaDOS with the flag: Hyprland 0.57.2, Brave 1.100.58, all outputs in sRGB. No matching Hyprland issue found. 0.57.2's color management fix (Hyprland #16897) concerns sdrsaturation only, per its description.
+- **Status** (2026-12-29): Not re-tested visually. Locked Hyprland 0.57.2 and Brave 1.101.68; all GLaDOS outputs are in sRGB.
 - **Active on**: evf@GLaDOS, evf@chell, evf@tardis
 
 ## chell-freeze-memtest
@@ -36,7 +36,7 @@ Adds memtest86+ to chell's systemd-boot menu, to test its RAM while the cause of
 - **Upstream**: none known
 - **Remove when**: memtest86+ has completed at least one full pass on chell, and the freezes are explained or have stopped (no boot in `journalctl --list-boots` ends without a shutdown during heavy builds).
 - **Added**: 2026-12-14
-- **Status** (2026-12-14): On 2026-12-14 chell froze with no log during two large home builds (14:26, 15:47), on two generations with the same kernel, then froze about 4 s into two boots in a row and booted normally a few minutes later. No out-of-memory, lockup or machine-check messages were logged. memtest86+ not run yet.
+- **Status** (2026-12-29): Not checked: chell was offline. No memtest86+ result has been recorded.
 - **Active on**: chell
 
 ## hyprpaper-wait-for-hyprland
@@ -47,7 +47,7 @@ Delays hyprpaper.service until Hyprland answers IPC. Started as soon as WAYLAND_
 - **Upstream**: none known
 - **Remove when**: With the ExecStartPre wait removed, the wallpaper renders at login without restarting hyprpaper.service, over a few logins.
 - **Added**: 2026-08-13
-- **Status** (2026-11-27): No upstream report known. Not re-tested without the wait since it was added. The lock has hyprpaper 0.8.5, whose release notes list no startup or rendering fix.
+- **Status** (2026-12-29): Not re-tested without the wait. The lock still has hyprpaper 0.8.5.
 - **Active on**: evf@GLaDOS, evf@chell, evf@tardis
 
 ## julia-symbolserver-1-13
@@ -59,7 +59,7 @@ Pins Julia to 1.12 (julia_112-bin) instead of julia-bin (1.13), with doInstallCh
 - **Upstream**: none known
 - **Remove when**: SymbolServer.jl has a release newer than v8.0.1 (check: gh api repos/julia-vscode/SymbolServer.jl/releases/latest --jq .tag_name) and it precompiles on Julia 1.13: with julia_113-bin, `julia --project=@nvim-lspconfig -e 'using Pkg; Pkg.update(); Pkg.precompile(strict=true)'` succeeds. Removing the patch means deleting this module and the `julia` binding in julia.nix (back to pkgs.julia-bin, which also drops the doInstallCheck override), then running a switch and julia-env-update once on 1.13.
 - **Added**: 2026-12-04
-- **Status** (2026-12-04): SymbolServer master (last commit 2026-06-18) still has the unguarded cache[:Core][:_apply] push; no issue or PR mentions Julia 1.13 or _apply in SymbolServer.jl or LanguageServer.jl.
+- **Status** (2026-12-29): SymbolServer's latest release is still v8.0.1 and its last commit is from 2026-06-18, so precompiling on 1.13 was not retried. Evaluation now warns that julia-bin 1.12.7 is marked for removal from nixpkgs.
 - **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@tardis, evf@wheatley
 
 ## kondo-nested-projects
@@ -71,7 +71,7 @@ Builds kondo from a fork (github:eliseuv/kondo, upstream master plus a --nested 
 - **Upstream**: https://github.com/tbillington/kondo/issues/29
 - **Remove when**: A kondo release in the locked nixpkgs can find nested projects (a flag like --nested, or the discovery rework of https://github.com/tbillington/kondo/issues/111). Switch the unit to that flag, then drop the override and the `kondo` flake input.
 - **Added**: 2026-11-26
-- **Status** (2026-11-27): Locked nixpkgs and the latest release are kondo 0.9, whose --help has no --nested. Issues #29 and #111 are open. On GLaDOS the patched kondo-clean.service run of Nov 27 00:09 cleaned 22/22 projects (762.5 MiB).
+- **Status** (2026-12-29): Locked nixpkgs and the latest release are kondo 0.9. Issues #29 and #111 are open.
 - **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
 
 ## lean-nvim-setup-removed
@@ -82,7 +82,7 @@ In the Neovim config repository (eliseuv/nvim, outside this one), lua/plugins/le
 - **Upstream**: https://github.com/LazyVim/LazyVim/pull/7276, https://github.com/Julian/lean.nvim/commit/ca4393dcf762ac7f6ec6dc107f4ae2c7e4a395e2
 - **Remove when**: The installed LazyVim (~/.local/share/nvim/lazy/LazyVim/lua/lazyvim/plugins/extras/lang/lean.lua) no longer leaves lazy.nvim to call setup(): it sets vim.g.lean_config itself, or the extra is gone. Then delete the comment, `init` and `config` from lua/plugins/lean.lua, keeping `opts` (if the extra is gone, the spec also needs its own load trigger and options), commit in that repository, and open a .lean file to confirm it loads without errors.
 - **Added**: 2026-11-27
-- **Status** (2026-11-27): LazyVim #7276, which makes the same change in the extra, is open; a contributor there suggests removing the extra instead. The installed LazyVim (0fa4a847) and the extra on LazyVim's default branch still rely on setup().
+- **Status** (2026-12-29): LazyVim #7276 is open. The installed LazyVim (3160cd5e) and the extra on LazyVim's default branch do not set vim.g.lean_config.
 - **Active on**: evf@GLaDOS, evf@chell, evf@rattmann, evf@tardis, evf@wheatley
 
 ## nh-nushell-completer
@@ -93,7 +93,7 @@ Removes nh's nushell completion script, leaving nh completion to carapace. The s
 - **Upstream**: https://github.com/manic-systems/climax/issues/55, https://github.com/manic-systems/climax/pull/56
 - **Remove when**: share/nushell/vendor/autoload/nh.nu of the nh in the locked nixpkgs takes `place` instead of `spans`.
 - **Added**: 2026-11-27
-- **Status** (2026-11-27): climax #55 and #56 open. The locked nh 4.5.0 still ships an nh.nu using `spans`. nh 4.5.1 (nixpkgs #594269, not in the lock yet) still locks caress 0.3.0.
+- **Status** (2026-12-29): climax #55 is closed and #56 merged on 2026-11-28, but the locked nh 4.5.2 still ships an nh.nu using `spans`.
 - **Active on**: GLaDOS, chell, rattmann, tardis, wheatley
 
 ## zotero-firefox-esr
@@ -105,5 +105,5 @@ Zotero is left out of home.packages. Zotero 10 runs on Firefox ESR 140, which ni
 - **Upstream**: https://github.com/NixOS/nixpkgs/issues/568692, https://github.com/NixOS/nixpkgs/pull/572466
 - **Remove when**: pkgs.zotero evaluates without permitting an insecure package (expected with Zotero 11 on Firefox ESR 153), or permitting firefox-esr-140-bin-unwrapped is accepted.
 - **Added**: 2026-10-01
-- **Status** (2026-11-27): The lock contains #572466 and has zotero 10.0.9, which still refuses to evaluate: it depends on insecure firefox-esr-140-bin-unwrapped-140.17.0esr.
+- **Status** (2026-12-29): Locked zotero 10.0.10 still refuses to evaluate: it depends on insecure firefox-esr-140-bin-unwrapped-140.17.0esr.
 - **Active on**: dani@chell, evf@GLaDOS, evf@chell, evf@tardis
