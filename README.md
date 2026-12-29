@@ -155,7 +155,9 @@ This repository uses [Just](https://github.com/casey/just) to manage common work
   pin or updating flake inputs.
 
   The version recipe compares locked unstable with the latest upstream
-  unstable and master versions. Removing the last pin drops the master input.
+  unstable and master versions. The `review-pins` skill says
+  which pins can be removed now and which need `just update nixpkgs` first.
+  Removing the last pin drops the master input.
 
 - **Garbage Collection**:
 
