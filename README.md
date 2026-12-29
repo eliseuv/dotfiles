@@ -143,6 +143,7 @@ This repository uses [Just](https://github.com/casey/just) to manage common work
 
   ```nu
   just home-package-source codex master
+  just home-package-pins
   just home-package-source codex unstable
   ```
 

@@ -150,9 +150,13 @@ def update_pin(package, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", help="Top-level package attribute")
+    parser.add_argument("package", help="Top-level package attribute, or 'review'")
     parser.add_argument("source", nargs="?", choices=("master", "unstable"))
     args = parser.parse_args()
+    if args.package == "review" and args.source is None:
+        pins = json.loads((REPO / PINS).read_text())
+        print(json.dumps(compare_packages(REPO, pins), indent=2, sort_keys=True))
+        return
     if args.source is None or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_+-]*", args.package):
         parser.error("specify a top-level package attribute and either master or unstable")
     change_source(args.package, args.source)

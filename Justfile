@@ -30,6 +30,10 @@ update *inputs: pull
 home-package-source package source:
     python3 scripts/home-package-source.py "$@"
 
+# Compare temporary Home Manager pins against the current lockfile
+home-package-pins:
+    python3 scripts/home-package-source.py review
+
 # Point the aven input at the newest release. The URL is versioned because a
 # moving `latest` URL changes underneath the lock's narHash; the lock itself
 # is refreshed by `update`. No-op when already on the newest tag.
