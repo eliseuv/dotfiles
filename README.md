@@ -142,6 +142,7 @@ This repository uses [Just](https://github.com/casey/just) to manage common work
 - **Temporary Home Manager package pins**
 
   ```nu
+  just package-versions codex
   just home-package-source codex master
   just home-package-pins
   just home-package-source codex unstable
@@ -153,7 +154,8 @@ This repository uses [Just](https://github.com/casey/just) to manage common work
   All pins share one locked master revision, which can move when adding a
   pin or updating flake inputs.
 
-  Removing the last pin drops the master input.
+  The version recipe compares locked unstable with the latest upstream
+  unstable and master versions. Removing the last pin drops the master input.
 
 - **Garbage Collection**:
 

@@ -34,6 +34,11 @@ home-package-source package source:
 home-package-pins:
     python3 scripts/home-package-source.py review
 
+# Compare locked unstable with the latest upstream unstable and master versions
+[positional-arguments]
+package-versions package:
+    python3 scripts/home-package-source.py --versions "$@"
+
 # Point the aven input at the newest release. The URL is versioned because a
 # moving `latest` URL changes underneath the lock's narHash; the lock itself
 # is refreshed by `update`. No-op when already on the newest tag.

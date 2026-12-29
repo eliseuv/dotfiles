@@ -16,15 +16,21 @@ PINS = "home-package-pins.json"
 FILES = ("flake.nix", "flake.lock", PINS)
 MASTER_INPUT = '    nixpkgs-master.url = "github:NixOS/nixpkgs/master";\n'
 INPUT_MARKER = "    # Temporary Home Manager package pins\n"
+UPSTREAM_REFS = {
+    "unstable": "github:NixOS/nixpkgs/nixos-unstable",
+    "master": "github:NixOS/nixpkgs/master",
+}
 
 COMPARE_PACKAGES = """
 let
   flake = builtins.getFlake ("path:" + builtins.getEnv "HOME_PACKAGE_PIN_FLAKE");
   pins = builtins.fromJSON (builtins.getEnv "HOME_PACKAGE_PIN_TARGETS");
+  upstream = builtins.fromJSON (builtins.getEnv "HOME_PACKAGE_UPSTREAM_REFS");
   system = "x86_64-linux";
   packageSet = input: import input { inherit system; config.allowUnfree = true; };
   unstable = packageSet flake.inputs.nixpkgs;
-  master = packageSet flake.inputs.nixpkgs-master;
+  master = if flake.inputs ? nixpkgs-master then packageSet flake.inputs.nixpkgs-master else {};
+  upstreamPackages = builtins.mapAttrs (_: ref: packageSet (builtins.getFlake ref)) upstream;
   version = packages: name:
     let
       package = packages.${name} or null;
@@ -39,15 +45,26 @@ builtins.mapAttrs (name: minimum:
   let
     unstableVersion = version unstable name;
     masterVersion = version master name;
-  in {
+    upstreamUnstable = version upstreamPackages.unstable name;
+    upstreamMaster = version upstreamPackages.master name;
+  in if upstream != {} then {
+    inherit minimum;
+    lockedUnstable = unstableVersion;
+    inherit upstreamUnstable upstreamMaster;
+    masterDiffers = if upstreamUnstable == null || upstreamMaster == null then null
+      else builtins.compareVersions upstreamUnstable upstreamMaster != 0;
+    upstreamUnstableMeetsMinimum = if minimum == null || upstreamUnstable == null then null
+      else builtins.compareVersions upstreamUnstable minimum >= 0;
+  } else {
     inherit minimum;
     unstable = unstableVersion;
     master = masterVersion;
     status =
-      if unstableVersion == null || masterVersion == null then "unknown"
+      if minimum != null && unstableVersion != null
+        && builtins.compareVersions unstableVersion minimum >= 0 then "remove"
+      else if unstableVersion == null || masterVersion == null then "unknown"
       else if minimum == null then
         if builtins.compareVersions masterVersion unstableVersion > 0 then "newer" else "current"
-      else if builtins.compareVersions unstableVersion minimum >= 0 then "remove"
       else "keep";
   }
 ) pins
@@ -58,11 +75,14 @@ def git(*args, check=True, **kwargs):
     return subprocess.run(["git", *args], cwd=REPO, check=check, **kwargs)
 
 
-def compare_packages(directory, pins):
+def compare_packages(directory, pins, *, upstream=False):
     if not pins:
         return {}
+    command = ["nix", "eval", "--json", "--impure"]
+    if upstream:
+        command.append("--refresh")
     result = subprocess.run(
-        ["nix", "eval", "--json", "--impure", "--expr", COMPARE_PACKAGES],
+        [*command, "--expr", COMPARE_PACKAGES],
         check=True,
         text=True,
         stdout=subprocess.PIPE,
@@ -70,6 +90,7 @@ def compare_packages(directory, pins):
             **os.environ,
             "HOME_PACKAGE_PIN_FLAKE": str(directory),
             "HOME_PACKAGE_PIN_TARGETS": json.dumps(pins),
+            "HOME_PACKAGE_UPSTREAM_REFS": json.dumps(UPSTREAM_REFS if upstream else {}),
         },
     )
     return json.loads(result.stdout)
@@ -152,14 +173,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", help="Top-level package attribute, or 'review'")
     parser.add_argument("source", nargs="?", choices=("master", "unstable"))
+    parser.add_argument("--versions", action="store_true", help="Compare upstream versions")
     args = parser.parse_args()
+    if args.versions:
+        if args.source is not None or not valid_package(args.package):
+            parser.error("--versions requires one top-level package attribute")
+        pins = json.loads((REPO / PINS).read_text())
+        versions = compare_packages(REPO, {args.package: pins.get(args.package)}, upstream=True)
+        print(json.dumps(versions[args.package], indent=2, sort_keys=True))
+        return
     if args.package == "review" and args.source is None:
         pins = json.loads((REPO / PINS).read_text())
         print(json.dumps(compare_packages(REPO, pins), indent=2, sort_keys=True))
         return
-    if args.source is None or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_+-]*", args.package):
+    if args.source is None or not valid_package(args.package):
         parser.error("specify a top-level package attribute and either master or unstable")
     change_source(args.package, args.source)
+
+
+def valid_package(package):
+    return re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_+-]*", package) is not None
 
 
 if __name__ == "__main__":
