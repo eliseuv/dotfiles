@@ -5,10 +5,7 @@
   ...
 }:
 let
-  # PATCH(julia-symbolserver-1-13): SymbolServer fails to precompile on 1.13.
-  # 1.12 is not in the binary cache, and its installCheckPhase runs Julia's
-  # whole test suite (30+ minutes) on a prebuilt tarball, so skip it.
-  julia = pkgs.julia_112-bin.overrideAttrs { doInstallCheck = false; };
+  julia = pkgs.julia-bin;
 
   # Notifications are best-effort: headless hosts have no notification daemon,
   # and a failed notify-send must not mark the job itself as failed.
