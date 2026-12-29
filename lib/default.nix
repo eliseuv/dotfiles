@@ -9,6 +9,13 @@
 let
   inherit (inputs.nixpkgs) lib;
 
+  homePackagePins = lib.importJSON ../home-package-pins.json;
+  masterPackages = import inputs.nixpkgs-master {
+    inherit system;
+    config.allowUnfree = true;
+  };
+  homePackageOverlay = _: _: builtins.mapAttrs (name: _: masterPackages.${name}) homePackagePins;
+
   # Every .nix file under `dir`, except helpers named _*.nix
   importTree =
     dir:
@@ -81,6 +88,7 @@ let
         ++ ifExists ../hosts/${hostName}/home-${user}.nix
         ++ [
           {
+            nixpkgs.overlays = lib.mkIf (homePackagePins != { }) [ homePackageOverlay ];
             home = {
               username = user;
               homeDirectory = "/home/${user}";

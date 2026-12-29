@@ -25,6 +25,8 @@
 
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    # Temporary Home Manager package pins
+
     # Stable Nixpkgs
     nixpkgs-stable.url = "nixpkgs/nixos-26.05";
 

@@ -25,6 +25,11 @@ update *inputs: pull
     fi
     git commit --message "[flake] update {{inputs}}"
 
+# Choose the nixpkgs source of a top-level Home Manager package
+[positional-arguments]
+home-package-source package source:
+    python3 scripts/home-package-source.py "$@"
+
 # Point the aven input at the newest release. The URL is versioned because a
 # moving `latest` URL changes underneath the lock's narHash; the lock itself
 # is refreshed by `update`. No-op when already on the newest tag.

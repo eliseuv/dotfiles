@@ -139,6 +139,21 @@ This repository uses [Just](https://github.com/casey/just) to manage common work
   just update [input_name...]
   ```
 
+- **Temporary Home Manager package pins**
+
+  ```nu
+  just home-package-source codex master
+  just home-package-source codex unstable
+  ```
+
+  Use the top-level nixpkgs attribute name. A master pin applies to every
+  home that selects that package through `pkgs`. The command commits the
+  source change and leaves activation to `nh home switch .`.
+  All pins share one locked master revision, which can move when adding a
+  pin or updating flake inputs.
+
+  Removing the last pin drops the master input.
+
 - **Garbage Collection**:
 
   ```bash
