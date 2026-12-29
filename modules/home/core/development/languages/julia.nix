@@ -13,15 +13,17 @@ let
   # Notifications are best-effort: headless hosts have no notification daemon,
   # and a failed notify-send must not mark the job itself as failed.
   # Update environment script
-  # The language server lives in the nvim-lspconfig env, which nvim-lspconfig's
-  # julials loads ahead of the global one; Zed manages its own @zed-julia env.
-  # Both envs are updated even if one fails, so one breakage doesn't leave the
-  # other stale. Pkg.update only logs precompile failures, so the language
-  # server env is precompiled strictly to make a broken server fail the update.
+  # The language server is JETLS, installed as a Julia app in ~/.julia/bin. The
+  # app is tied to the Julia that installed it, so every update reinstalls it,
+  # and runs it once to make a broken server fail the update. Both steps run
+  # even if one fails, so one breakage doesn't leave the other stale.
   julia-env-update = pkgs.writeShellScriptBin "julia-env-update" ''
     status=0
     ${lib.getExe julia} --eval 'using Pkg; Pkg.add("Pluto"); Pkg.update()' || status=1
-    ${lib.getExe julia} --project=@nvim-lspconfig --eval 'using Pkg; Pkg.update(); Pkg.precompile(strict=true)' || status=1
+    {
+      ${lib.getExe julia} --eval 'using Pkg; Pkg.Apps.add(; url="https://github.com/aviatesk/JETLS.jl", rev="release")' &&
+        "$HOME/.julia/bin/jetls" version
+    } || status=1
     if [ "$status" -eq 0 ]; then
       ${pkgs.libnotify}/bin/notify-send "Julia" "Environment update completed" || true
     else
@@ -136,11 +138,12 @@ in
     home.file = {
       # REPL startup script
       ".julia/config/startup.jl".source = ./julia/startup.jl;
-      # LSP requirements makefile
-      ".julia/environments/nvim-lspconfig/Makefile".source = ./julia/Makefile;
       # Pluto notebook templates
       ".julia/pluto_notebooks/ingredients.jl".source = ./julia/ingredients.jl;
     };
+
+    # Julia apps, such as the jetls language server
+    home.sessionPath = [ "$HOME/.julia/bin" ];
 
     home.sessionVariables = {
       JULIA_NUM_THREADS = "auto";
