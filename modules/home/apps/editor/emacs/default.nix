@@ -13,7 +13,12 @@
       # Prebuilt tree-sitter grammars for Doom's +tree-sitter modules; the
       # wrapper puts them on `treesit-extra-load-path`, so Doom never has to
       # download and compile them into its .local (which `doom sync` can wipe).
-      extraPackages = epkgs: [ epkgs.treesit-grammars.with-all-grammars ];
+      # vterm brings a built vterm-module, which Emacs would otherwise ask to
+      # compile the first time a terminal is needed.
+      extraPackages = epkgs: [
+        epkgs.treesit-grammars.with-all-grammars
+        epkgs.vterm
+      ];
     };
 
     services.emacs.enable = false;
