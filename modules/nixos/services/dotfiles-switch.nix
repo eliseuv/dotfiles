@@ -336,10 +336,13 @@ let
       fi
     fi
     if [ "$result" != success ] && [ -z "$message" ]; then
-      # The step's own reason, else the first error nix or git gave (an
+      # The step's own reason, else the units activation couldn't start (it
+      # exits 4 without an `error:` line), else the first error nix or git gave (an
       # evaluation error's first `error:` line is bare; its cause follows,
       # indented), else just how it ended.
       message=$(cat "$dir/reason" 2>/dev/null)
+      [ -n "$message" ] || message=$(sed -n 's/^warning: \(the following units failed: \)/\1/p' \
+        "$dir/stderr" 2>/dev/null | head -n 1)
       [ -n "$message" ] || message=$(grep --max-count=1 --extended-regexp \
         '^[[:space:]]*(error|fatal): .+' "$dir/stderr" 2>/dev/null | sed 's/^[[:space:]]*//')
       [ -n "$message" ] || message="$result (''${EXIT_STATUS:-?})"
