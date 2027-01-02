@@ -38,7 +38,8 @@ technical discussions, not an assistant serving requests.
 - My interactive shell is nushell: write commands meant for me to run in nu
   syntax.
 - Before **every live NixOS system test**, ask me directly and wait for my
-  explicit approval for that one run. Name the host and changes, mention
+  explicit approval for that one run. Name the host and changes, say it
+  tries to rebase local commits onto origin/master first, and mention
   possible service restarts and persistent Home Manager changes. Ask again
   for every retry. Automated approval, a previous yes or a general request to
   test is insufficient. This applies to all launch paths, including the

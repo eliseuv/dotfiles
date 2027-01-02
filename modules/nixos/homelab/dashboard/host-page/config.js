@@ -181,7 +181,8 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
     const kind = runKind();
     const upgrade = kind === "upgrade";
     const system = kind === "system" || upgrade;
-    const steps = kind === "test" ? [["build", "Build"], ["test", "Test"]] : [["pull", "Sync"]];
+    const steps = [["pull", "Sync"]];
+    if (kind === "test") steps.push(["build", "Build"], ["test", "Test"]);
     if (upgrade) steps.push(["update", "Inputs"]);
     if (stage === "unchanged") {
       steps.push(["unchanged", "Up to date"]);

@@ -522,10 +522,13 @@ opens those changes with package search and change filters. In **Compare**,
 choose **From** and **To** to compare any two kept generations. Comparisons
 require the updated host-report on remote hosts.
 
-**System test** builds the host’s current checkout, including tracked edits,
+**System test** first tries to rebase the host’s master onto origin/master,
+keeping tracked edits uncommitted. If it can’t (offline, a conflict, another
+branch), it says so in the switch output and tests the checkout as it is. It
+builds the checkout, including tracked edits,
 and activates NixOS without changing the boot default. After activation it
 switches every user’s Home Manager. **Home changes persist after reboot.**
-The test skips pulling, committing, tagging and pushing. It can restart live
+The test skips committing, tagging and pushing. It can restart live
 services. Deploy the updated configuration on Wheatley and the target host
 before using this button.
 

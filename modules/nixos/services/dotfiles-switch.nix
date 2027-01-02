@@ -19,9 +19,9 @@
 # it failed and the generation's tag.
 #
 # dotfiles-home-switch.service is the same run without the system: pull, then
-# every user's home. dotfiles-system-test.service tests the current checkout
-# and switches every home without pulling, tagging or pushing. All four
-# share a StateDirectory and report their kind in the latest status.
+# every user's home. dotfiles-system-test.service pulls if it can (see
+# `testPull`), tests the checkout and switches every home, without committing,
+# tagging or pushing. All four share a StateDirectory and report their kind in the latest status.
 #
 # Pushes use this host's deploy key alone (_deploy-key.nix), once
 # my.services.dotfilesSwitch.deployKey.enable is set; without it the push is
@@ -124,6 +124,37 @@ let
       git rebase --abort 2>/dev/null || true
       [ -n "$conflicts" ] || fail "rebase onto origin/master failed, aborted"
       fail "rebase onto origin/master conflicts in $conflicts, aborted"
+    fi
+  '';
+
+  # Best-effort, like `just system-test`: offline, a conflict or another
+  # branch still tests the checkout as it is. Tracked edits are autostashed,
+  # never committed.
+  testPull = pkgs.writeShellScript "dotfiles-system-test-pull" ''
+    set -euo pipefail
+    skip() {
+      echo "dotfiles-switch: $1, testing the checkout as it is" >&2
+      exit 0
+    }
+    exec 9<.
+    ${pkgs.util-linux}/bin/flock -n 9 || {
+      echo "another config operation is in progress" | tee "$STATE_DIRECTORY/reason" >&2
+      exit 1
+    }
+    branch=$(git symbolic-ref --quiet --short HEAD) || skip "detached HEAD, not on master"
+    [ "$branch" = master ] || skip "on branch $branch, not master"
+    git fetch ${upstream} master:refs/remotes/origin/master || skip "fetch failed"
+    before=$(git rev-parse HEAD)
+    if ! git rebase --quiet --autostash origin/master >&2; then
+      git rebase --abort 2>/dev/null || true
+      skip "rebase onto origin/master failed"
+    fi
+    # Git exits 0 when only reapplying the autostash conflicts, leaving
+    # markers in the tree. Put the checkout back instead of building those.
+    if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+      git reset --quiet --hard "$before"
+      git stash pop --quiet --index
+      skip "tracked edits conflict with origin/master"
     fi
   '';
 
@@ -415,6 +446,10 @@ let
         }
       ];
       test = [
+        {
+          name = "pull";
+          script = testPull;
+        }
         {
           name = "build";
           script = build;

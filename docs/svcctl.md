@@ -344,6 +344,7 @@ An answer with a TTL between 65 and 128 is Windows: Linux and the NAS send
 Each host runs `dotfiles-switch.service`, `dotfiles-system-test.service`,
 `dotfiles-upgrade.service` or `dotfiles-home-switch.service`. The units
 share one status. A system test
+rebases onto origin/master if it can, then
 activates NixOS in test mode, then switches every user's Home Manager.
 It skips the system profile change, generation tag and push.
 
