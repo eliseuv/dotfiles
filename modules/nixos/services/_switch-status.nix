@@ -8,6 +8,7 @@
 # `last` is the status the unit keeps of its latest run in its StateDirectory
 # (services/dotfiles-switch.nix): the stage it got to and, once over, its
 # result, the reason it failed and the generation's tag. null before any run.
+# Its `skipped` says a start since then was turned away by a busy unit.
 # A run is told apart by its InvocationID while systemd has the unit loaded,
 # and by `last.invocation` once it unloads the inactive unit, which also
 # resets Result to success: a failed run is only known from `last`.
@@ -37,9 +38,10 @@ pkgs.writeShellApplication {
     jq --null-input \
       --argjson units "$units" \
       --slurpfile last <(cat "$status" 2>/dev/null || true) \
+      --arg skipped "$(cat "''${status%/*}/skipped" 2>/dev/null || true)" \
       '($units | map(select(.ActiveState | IN("activating", "active", "deactivating"))) | first)
           // ($units | map(select(.InvocationID != "" and .InvocationID == $last[0].invocation?)) | first)
           // (if $last[0] then {ActiveState: "inactive", Result: "success", InvocationID: ""} else $units[0] end)
-        | . + {last: $last[0]}'
+        | . + {last: (if $last[0] and $skipped != "" then $last[0] + {$skipped} else $last[0] end)}'
   '';
 }

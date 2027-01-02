@@ -501,6 +501,7 @@
       const switchState = kinds.switch || kinds.config ? switchStates[name] || "unknown" : "";
       const switchDetail = (switchState && switchDetails[name]) || {};
       const switchReason = [switchDetail.stage, switchDetail.message].filter(Boolean).join(": ");
+      const skipped = switchDetail.skipped || "";
       const succeeded = switchState === "idle" && switchDetail.result === "success";
       const finished = switchDetail.finished_at ? new Date(switchDetail.finished_at * 1000).toLocaleString() : "";
       // All switch actions share one state; a status from before the units
@@ -526,6 +527,7 @@
         bar.dataset.state === state &&
         (bar.dataset.switch || "") === switchState &&
         (bar.dataset.switchReason || "") === switchReason &&
+        (bar.dataset.skipped || "") === skipped &&
         (bar.dataset.push || "") === (switchDetail.push || "") &&
         (bar.dataset.switchResult || "") === (switchDetail.result || "") &&
         (bar.dataset.finished || "") === finished &&
@@ -538,6 +540,7 @@
       bar.dataset.state = state;
       bar.dataset.switch = switchState;
       bar.dataset.switchReason = switchReason;
+      bar.dataset.skipped = skipped;
       bar.dataset.push = switchDetail.push || "";
       bar.dataset.switchResult = switchDetail.result || "";
       bar.dataset.finished = finished;
@@ -548,7 +551,7 @@
         (words[state] || state) + ping + (away ? " · Away from LAN" : "");
       const switching = bar.querySelector(".svcctl-switch-status");
       const showResult = succeeded && (!kinds.config || switchDetail.push === "failed");
-      switching.hidden = !showResult && switchState !== "switching" && switchState !== "failed";
+      switching.hidden = !showResult && !skipped && switchState !== "switching" && switchState !== "failed";
       const update = switchDetail.kind === "test" ? "System test + home" :
         switchDetail.kind === "upgrade" ? "Full upgrade" : homeRun ? "Home update" : "Full switch";
       switching.title = [finished, switchReason, switchDetail.push_message].filter(Boolean).join(" · ");
@@ -563,6 +566,11 @@
       } else {
         switching.textContent = switchState === "switching"
           ? `${update} in progress${switchDetail.stage ? " · " + switchDetail.stage : ""}` : "";
+      }
+      if (skipped) {
+        const note = document.createElement("span");
+        note.textContent = skipped;
+        switching.append(note);
       }
       if (kinds.unit) {
         const run = bar.querySelector(".svcctl-run");

@@ -283,6 +283,10 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
       reason = "The switch service is idle. No completed result was reported.";
     }
 
+    // Only beside the host's own report, not a Git or request outcome.
+    const skipped = !activeGit() && ["switching", "failed", "success"].includes(outcome) && detail.skipped;
+    if (skipped) reason = `${reason} ${skipped}`.trim();
+
     activity.dataset.outcome = outcome;
     // Avoid repeating the same announcement on every poll.
     for (const [id, text] of [["outcome", heading], ["reason", reason]]) {
@@ -297,7 +301,7 @@ If anything changes, it checks patches, switches NixOS and every user’s home, 
       ? `${live ? "Started" : "Finished"} ${date(timestamp)}` : "";
     const pushFailed = outcome === "success" && detail.push === "failed";
     activity.classList.toggle("push-failed", pushFailed);
-    const compact = outcome === "success" && !pushFailed;
+    const compact = outcome === "success" && !pushFailed && !skipped;
     activity.classList.toggle("compact", compact);
     activityToggle.hidden = !compact;
     const run = compact ? `${runKind()}-${detail.finished_at}` : "";

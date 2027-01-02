@@ -66,7 +66,7 @@ let
     status=$(jq --compact-output --arg run "$INVOCATION_ID" \
       'select(.invocation == $run)' "$dir/status.json" 2>/dev/null)
     if [ -z "$status" ]; then
-      rm -f "$dir/reason"
+      rm -f "$dir/reason" "$dir/skipped"
       status=$(jq --null-input --compact-output --arg run "$INVOCATION_ID" \
         --arg kind "$SWITCH_KIND" --argjson now "$(date +%s)" \
         '{invocation: $run, kind: $kind, started_at: $now}')
@@ -375,6 +375,9 @@ let
         state=$(${config.systemd.package}/bin/systemctl show --property=ActiveState --value "$unit.service")
         if [[ $state != inactive && $state != failed ]]; then
           echo "dotfiles-switch: $unit.service is busy or unavailable, skipped" >&2
+          # Not status.json, which the run holding the units is writing.
+          echo "${units.${kind}}.service skipped: $unit.service was busy or unavailable" \
+            > "$STATE_DIRECTORY/skipped"
           exit 1
         fi
       done
