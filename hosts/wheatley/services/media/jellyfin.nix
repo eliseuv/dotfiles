@@ -42,7 +42,13 @@ in
     in
     {
       description = "Serve Jellyfin over HTTPS on the tailnet";
-      after = [ "tailscaled.service" "jellyfin.service" ];
+      # Both `serve` calls rewrite one config, and tailscaled rejects the
+      # loser of a concurrent write, so this one waits for Home Assistant's.
+      after = [
+        "tailscaled.service"
+        "jellyfin.service"
+        "home-assistant-tailscale-serve.service"
+      ];
       wants = [ "tailscaled.service" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
